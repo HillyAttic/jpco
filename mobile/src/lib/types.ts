@@ -54,7 +54,8 @@ export interface AppNotification {
   id: string;
   userId: string;
   title: string;
-  message: string;
+  message?: string;
+  body?: string;
   type?: string;
   read?: boolean;
   createdAt?: string;

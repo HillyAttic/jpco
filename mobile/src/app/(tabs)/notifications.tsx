@@ -130,9 +130,11 @@ export default function Notifications() {
                     {relativeTime(item.createdAt)}
                   </T>
                 </Row>
-                <T variant="muted" numberOfLines={2} style={{ fontSize: 13 }}>
-                  {item.message}
-                </T>
+                {item.message || item.body ? (
+                  <T variant="muted" numberOfLines={2} style={{ fontSize: 13 }}>
+                    {item.message || item.body}
+                  </T>
+                ) : null}
               </View>
 
               {!item.read ? <View style={styles.dot} /> : null}

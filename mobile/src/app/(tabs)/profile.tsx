@@ -32,7 +32,9 @@ export default function Profile() {
         </View>
         <T style={styles.name}>{name}</T>
         <T variant="muted">{session?.user.email}</T>
-        <Badge label={session?.role ?? 'employee'} tone="brand" />
+        <View style={{ width: '100%', alignItems: 'center' }}>
+          <Badge label={session?.role ?? 'employee'} tone="brand" />
+        </View>
       </Card>
 
       <Card style={{ paddingVertical: 2, paddingHorizontal: 0, gap: 0 }}>

@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Link, useFocusEffect, type Href } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -27,6 +27,7 @@ function greeting() {
 }
 
 export default function Home() {
+  const router = useRouter();
   const { session } = useSession();
   const { status, refresh } = useAttendance();
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -87,17 +88,19 @@ export default function Home() {
           {name.split(' ')[0]}
         </T>
       </View>
-      <Link href="/notifications" asChild>
-        <Pressable style={styles.iconButton} accessibilityLabel="Alerts">
-          <Ionicons name="notifications-outline" size={21} color={colors.text} />
-          {unread > 0 ? <View style={styles.dot} /> : null}
-        </Pressable>
-      </Link>
-      <Link href="/profile" asChild>
-        <Pressable style={styles.avatar} accessibilityLabel="Profile">
-          <T style={styles.avatarText}>{initials}</T>
-        </Pressable>
-      </Link>
+      <Pressable
+        onPress={() => router.push('/notifications')}
+        style={styles.iconButton}
+        accessibilityLabel="Alerts">
+        <Ionicons name="notifications-outline" size={21} color={colors.text} />
+        {unread > 0 ? <View style={styles.dot} /> : null}
+      </Pressable>
+      <Pressable
+        onPress={() => router.push('/profile')}
+        style={styles.avatar}
+        accessibilityLabel="Profile">
+        <T style={styles.avatarText}>{initials}</T>
+      </Pressable>
     </View>
   );
 
@@ -109,7 +112,7 @@ export default function Home() {
 
         <T style={styles.heroLabel}>TODAY · ATTENDANCE</T>
         <T variant="hero">
-          {status?.isClockedIn ? fmtDuration(status.elapsedTime) : '—'}
+          {status?.isClockedIn ? fmtDuration(status.elapsedTime) : 'Off duty'}
         </T>
         <T style={styles.heroSub}>
           {status?.isClockedIn
@@ -119,14 +122,14 @@ export default function Home() {
             : 'You are not clocked in yet.'}
         </T>
 
-        <Link href="/attendance" asChild>
-          <Pressable style={({ pressed }) => [styles.heroButton, pressed && { opacity: 0.85 }]}>
-            <T style={styles.heroButtonText}>
-              {status?.isClockedIn ? 'View attendance' : 'Clock in now'}
-            </T>
-            <Ionicons name="arrow-forward" size={16} color={colors.brand} />
-          </Pressable>
-        </Link>
+        <Pressable
+          onPress={() => router.push('/attendance')}
+          style={({ pressed }) => [styles.heroButton, pressed && { opacity: 0.85 }]}>
+          <T style={styles.heroButtonText}>
+            {status?.isClockedIn ? 'View attendance' : 'Clock in now'}
+          </T>
+          <Ionicons name="arrow-forward" size={16} color={colors.brand} />
+        </Pressable>
       </View>
 
       <Row style={{ gap: 10, alignItems: 'stretch' }}>
@@ -156,28 +159,29 @@ export default function Home() {
       <SectionHeader title="Quick actions" />
       <View style={styles.tiles}>
         {tiles.map((tile) => (
-          <Link key={tile.href as string} href={tile.href} asChild>
-            <Pressable
-              style={({ pressed }) => [styles.tile, pressed && { opacity: 0.75, transform: [{ scale: 0.98 }] }]}>
-              <View style={[styles.tileIcon, { backgroundColor: tile.tint }]}>
-                <Ionicons name={tile.icon} size={20} color={tile.color} />
-              </View>
-              <T style={styles.tileLabel} numberOfLines={1}>
-                {tile.label}
-              </T>
-            </Pressable>
-          </Link>
+          <Pressable
+            key={tile.href as string}
+            onPress={() => router.push(tile.href)}
+            style={({ pressed }) => [
+              styles.tile,
+              pressed && { opacity: 0.75, transform: [{ scale: 0.98 }] },
+            ]}>
+            <View style={[styles.tileIcon, { backgroundColor: tile.tint }]}>
+              <Ionicons name={tile.icon} size={20} color={tile.color} />
+            </View>
+            <T style={styles.tileLabel} numberOfLines={1}>
+              {tile.label}
+            </T>
+          </Pressable>
         ))}
       </View>
 
       <SectionHeader
         title="Up next"
         action={
-          <Link href="/tasks" asChild>
-            <Pressable hitSlop={8}>
-              <T style={styles.seeAll}>See all</T>
-            </Pressable>
-          </Link>
+          <Pressable hitSlop={8} onPress={() => router.push('/tasks')}>
+            <T style={styles.seeAll}>See all</T>
+          </Pressable>
         }
       />
       <Card style={{ paddingVertical: 4, paddingHorizontal: 0, gap: 0 }}>
@@ -187,13 +191,14 @@ export default function Home() {
           </T>
         ) : (
           open.slice(0, 3).map((task, index) => (
-            <Link key={task.id} href={`/task/${task.id}`} asChild>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.taskRow,
-                  index > 0 && styles.taskRowBorder,
-                  pressed && { backgroundColor: '#FAFBFC' },
-                ]}>
+            <Pressable
+              key={task.id}
+              onPress={() => router.push(`/task/${task.id}`)}
+              style={({ pressed }) => [
+                styles.taskRow,
+                index > 0 && styles.taskRowBorder,
+                pressed && { backgroundColor: '#FAFBFC' },
+              ]}>
                 <View style={styles.taskCheck}>
                   <Ionicons name="ellipse-outline" size={20} color={colors.faint} />
                 </View>
@@ -218,8 +223,7 @@ export default function Home() {
                   </Row>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color={colors.faint} />
-              </Pressable>
-            </Link>
+            </Pressable>
           ))
         )}
       </Card>
