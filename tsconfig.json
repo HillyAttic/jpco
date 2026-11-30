@@ -39,6 +39,7 @@
   "exclude": [
     "node_modules",
     "functions",
-    "build-functional-google-form-ui"
+    "build-functional-google-form-ui",
+    "mobile"
   ]
 }

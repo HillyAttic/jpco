@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "JPCO Panel",
+    "slug": "jpco-panel",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "jpcopanel",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "in.jpcoca.panel"
+    },
+    "android": {
+      "package": "in.jpcoca.panel",
+      "adaptiveIcon": {
+        "backgroundColor": "#465fff",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-notifications",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "JPCO Panel uses your location to verify attendance clock-in and clock-out."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#465fff",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 76
+        }
+      ]
+    ]
+  }
+}

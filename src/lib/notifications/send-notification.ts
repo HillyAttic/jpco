@@ -1,4 +1,5 @@
 import { adminDb, adminMessaging } from '@/lib/firebase-admin';
+import { sendExpoPush } from './expo-push';
 
 /**
  * Send push notification to user(s) - FAST direct FCM delivery
@@ -84,6 +85,9 @@ export async function sendNotification(
         } catch (firestoreError) {
           console.error(`[sendNotification] ❌ Firestore write (no FCM token) FAILED for ${userId}:`, firestoreError);
         }
+
+        // No web token, but the user may have the mobile app installed.
+        await sendExpoPush(userId, title, body, data);
         return;
       }
 
@@ -174,6 +178,9 @@ export async function sendNotification(
           sentDirect: true, // Flag: sent directly, not via Cloud Function
           createdAt: new Date(),
         }),
+
+        // 3. Mobile push (Expo) — no-op when the user has no mobile token
+        sendExpoPush(userId, title, body, data),
       ]);
 
       if (fcmResult.status === 'fulfilled') {
