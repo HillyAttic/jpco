@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, Input, T } from '@/components/ui';
@@ -40,12 +40,15 @@ export default function SignIn() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}>
         <View style={styles.body}>
-          <T variant="title" style={styles.brand}>
-            JPCO Panel
-          </T>
-          <T variant="muted" style={{ marginBottom: 24 }}>
-            Sign in with your panel account.
-          </T>
+          <View style={styles.head}>
+            <Image
+              source={require('../../assets/images/logo.png')}
+              style={styles.logo}
+              accessibilityLabel="JPCO logo"
+            />
+            <T variant="title">Welcome back</T>
+            <T variant="muted">Sign in with your panel account.</T>
+          </View>
 
           <Card style={{ gap: 14 }}>
             <Input
@@ -72,6 +75,7 @@ export default function SignIn() {
               onPress={submit}
               loading={loading}
               disabled={!email.trim() || !password}
+              style={{ minHeight: 50 }}
             />
           </Card>
         </View>
@@ -83,6 +87,7 @@ export default function SignIn() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
-  body: { flex: 1, justifyContent: 'center', padding: 24 },
-  brand: { color: colors.brand, fontSize: 30, marginBottom: 4 },
+  body: { flex: 1, justifyContent: 'center', padding: 24, gap: 24 },
+  head: { alignItems: 'center', gap: 6 },
+  logo: { width: 64, height: 64, marginBottom: 10 },
 });

@@ -1,14 +1,26 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Badge, Button, Card, Empty, Loader, Row, Screen, T } from '@/components/ui';
+import { Badge, Card, Empty, Loader, Row, Screen, ScreenHeader, T } from '@/components/ui';
 import { useSession } from '@/contexts/auth';
 import { api } from '@/lib/api';
-import { fmtDate, fmtTime } from '@/lib/format';
-import { colors } from '@/lib/theme';
+import { fmtDate, fmtTime, toDate } from '@/lib/format';
+import { colors, fonts } from '@/lib/theme';
 import type { AppNotification } from '@/lib/types';
+
+function relativeTime(value?: string) {
+  const date = toDate(value);
+  if (!date) return '';
+  const minutes = Math.floor((Date.now() - date.getTime()) / 60_000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  if (hours < 48) return 'Yesterday';
+  return `${fmtDate(value)} · ${fmtTime(value)}`;
+}
 
 export default function Notifications() {
   const { session } = useSession();
@@ -65,39 +77,91 @@ export default function Notifications() {
   const unread = items.filter((n) => !n.read).length;
 
   return (
-    <Screen>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="title">Alerts</T>
-        {unread > 0 ? <Badge label={`${unread} new`} tone="brand" /> : null}
-      </Row>
-
-      {unread > 0 ? (
-        <Button title="Mark all as read" variant="secondary" onPress={() => void markAll()} loading={marking} />
+    <Screen
+      header={
+        <ScreenHeader
+          title="Alerts"
+          subtitle={unread > 0 ? `${unread} unread` : 'All caught up'}
+          right={
+            unread > 0 ? (
+              <Pressable onPress={() => void markAll()} disabled={marking} hitSlop={8}>
+                <T style={styles.markAll}>{marking ? 'Marking…' : 'Mark all read'}</T>
+              </Pressable>
+            ) : null
+          }
+        />
+      }>
+      {error ? <T style={{ color: colors.danger, fontSize: 13 }}>{error}</T> : null}
+      {loading ? <Loader /> : null}
+      {!loading && items.length === 0 ? (
+        <Empty
+          message="No notifications."
+          icon={<Ionicons name="notifications-off-outline" size={34} color={colors.faint} />}
+        />
       ) : null}
 
-      {error ? <T style={{ color: colors.danger }}>{error}</T> : null}
-      {loading ? <Loader /> : null}
-      {!loading && items.length === 0 ? <Empty message="No notifications." /> : null}
+      {items.length > 0 ? (
+        <Card style={{ paddingVertical: 2, paddingHorizontal: 0, gap: 0 }}>
+          {items.map((item, index) => (
+            <Pressable
+              key={item.id}
+              onPress={() => void markRead(item)}
+              style={({ pressed }) => [
+                styles.row,
+                index > 0 && styles.border,
+                pressed && { backgroundColor: '#FAFBFC' },
+              ]}>
+              <View style={[styles.iconTile, { backgroundColor: item.read ? '#F3F4F6' : colors.brandSoft }]}>
+                <Ionicons
+                  name={item.read ? 'notifications-outline' : 'notifications'}
+                  size={18}
+                  color={item.read ? colors.muted : colors.brand}
+                />
+              </View>
 
-      {items.map((item) => (
-        <Pressable key={item.id} onPress={() => void markRead(item)}>
-          <Card style={{ paddingVertical: 12, opacity: item.read ? 0.65 : 1 }}>
-            <Row style={{ alignItems: 'flex-start' }}>
-              <Ionicons
-                name={item.read ? 'notifications-outline' : 'notifications'}
-                size={20}
-                color={item.read ? colors.muted : colors.brand}
-              />
-              <T style={{ flex: 1, fontWeight: item.read ? '400' : '600' }}>{item.title}</T>
-              {!item.read ? <Badge label="New" tone="brand" /> : null}
-            </Row>
-            <T variant="muted">{item.message}</T>
-            <T variant="muted" style={{ fontSize: 12 }}>
-              {fmtDate(item.createdAt)} · {fmtTime(item.createdAt)}
-            </T>
-          </Card>
-        </Pressable>
-      ))}
+              <View style={{ flex: 1, gap: 3 }}>
+                <Row style={{ justifyContent: 'space-between', gap: 8 }}>
+                  <T
+                    numberOfLines={1}
+                    style={[styles.title, { fontFamily: item.read ? fonts.regular : fonts.medium }]}>
+                    {item.title}
+                  </T>
+                  <T variant="muted" style={styles.time}>
+                    {relativeTime(item.createdAt)}
+                  </T>
+                </Row>
+                <T variant="muted" numberOfLines={2} style={{ fontSize: 13 }}>
+                  {item.message}
+                </T>
+              </View>
+
+              {!item.read ? <View style={styles.dot} /> : null}
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  markAll: { color: colors.brand, fontFamily: fonts.medium, fontSize: 13 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  border: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  iconTile: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { flex: 1, fontSize: 14, color: colors.text },
+  time: { fontSize: 11 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand, marginTop: 6 },
+});

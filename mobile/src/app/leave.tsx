@@ -82,11 +82,12 @@ export default function Leave() {
   return (
     <Screen>
       <Row style={{ justifyContent: 'space-between' }}>
-        <T variant="title">Leave</T>
+        <T variant="h2">Your requests</T>
         <Button
           title={formOpen ? 'Cancel' : 'New request'}
           variant="secondary"
           onPress={() => setFormOpen((v) => !v)}
+          style={{ minHeight: 40, paddingHorizontal: 14 }}
         />
       </Row>
 

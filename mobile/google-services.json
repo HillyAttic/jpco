@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "492450530050",
+    "project_id": "jpcopanel",
+    "storage_bucket": "jpcopanel.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:492450530050:android:d1a130a38c8ad7a7b8381b",
+        "android_client_info": {
+          "package_name": "in.jpcoca.panel"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "492450530050-ld7qb7e38v41sjr3n5tnjb201fhib32i.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA61YrqX6Jz4J2b3_iYOXokOd_CIhf-cxg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "492450530050-ld7qb7e38v41sjr3n5tnjb201fhib32i.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

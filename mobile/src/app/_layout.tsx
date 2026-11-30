@@ -1,22 +1,14 @@
+import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
-import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, type ReactNode } from 'react';
 
 import { AuthProvider, useSession } from '@/contexts/auth';
-import { registerPushToken } from '@/lib/push';
+import { isExpoGo, registerPushToken } from '@/lib/push';
+import { colors, fonts } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync();
-
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: false,
-    shouldSetBadge: false,
-  }),
-});
 
 function Gate({ children }: { children: ReactNode }) {
   const { session, loading } = useSession();
@@ -36,13 +28,40 @@ function Gate({ children }: { children: ReactNode }) {
   }, [session]);
 
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      if (!session) return;
-      const data = response.notification.request.content.data as { taskId?: string } | undefined;
-      if (data?.taskId) router.push(`/task/${data.taskId}`);
-      else router.push('/notifications');
-    });
-    return () => sub.remove();
+    // Expo Go on Android has no notifications module — loading it crashes the app.
+    if (isExpoGo) return;
+
+    let sub: { remove: () => void } | undefined;
+    let cancelled = false;
+    void (async () => {
+      let Notifications: typeof import('expo-notifications');
+      try {
+        Notifications = await import('expo-notifications');
+      } catch (e) {
+        // Native module missing (e.g. Expo Go) — the app works without push.
+        console.log('[push] Notifications unavailable:', e instanceof Error ? e.message : e);
+        return;
+      }
+      if (cancelled) return;
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowBanner: true,
+          shouldShowList: true,
+          shouldPlaySound: false,
+          shouldSetBadge: false,
+        }),
+      });
+      sub = Notifications.addNotificationResponseReceivedListener((response) => {
+        if (!session) return;
+        const data = response.notification.request.content.data as { taskId?: string } | undefined;
+        if (data?.taskId) router.push(`/task/${data.taskId}`);
+        else router.push('/notifications');
+      });
+    })();
+    return () => {
+      cancelled = true;
+      sub?.remove();
+    };
   }, [router, session]);
 
   if (loading) return null;
@@ -50,11 +69,29 @@ function Gate({ children }: { children: ReactNode }) {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    'Satoshi-Regular': require('../../assets/fonts/Satoshi-Regular.ttf'),
+    'Satoshi-Medium': require('../../assets/fonts/Satoshi-Medium.ttf'),
+    'Satoshi-Bold': require('../../assets/fonts/Satoshi-Bold.ttf'),
+  });
+
+  useEffect(() => {
+    if (fontsLoaded) void SplashScreen.hideAsync();
+  }, [fontsLoaded]);
+
+  if (!fontsLoaded) return null;
+
   return (
     <AuthProvider>
       <StatusBar style="dark" />
       <Gate>
-        <Stack>
+        <Stack
+          screenOptions={{
+            headerShadowVisible: false,
+            headerStyle: { backgroundColor: '#fff' },
+            headerTintColor: colors.text,
+            headerTitleStyle: { fontFamily: fonts.bold, fontSize: 17 },
+          }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
           <Stack.Screen name="task/[id]" options={{ title: 'Task' }} />

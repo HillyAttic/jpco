@@ -1,17 +1,22 @@
 import Constants from 'expo-constants';
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { api } from './api';
+
+/** Expo Go doesn't expose the notifications native module on Android (SDK 53+). */
+export const isExpoGo =
+  Constants.executionEnvironment === 'storeClient' ||
+  Constants.appOwnership === 'expo' ||
+  (Constants as any).expoGoConfig != null;
 
 let registered = false;
 
 /**
  * Register the device's Expo push token with the panel backend.
- * Skipped until an EAS projectId exists — Expo can't mint a token without one.
+ * Skipped in Expo Go (no remote push) and until an EAS projectId exists.
  */
 export async function registerPushToken() {
-  if (registered || Platform.OS === 'web') return;
+  if (registered || Platform.OS === 'web' || isExpoGo) return;
 
   const projectId =
     (Constants.expoConfig?.extra as any)?.eas?.projectId ??
@@ -22,6 +27,9 @@ export async function registerPushToken() {
   }
 
   try {
+    // Imported lazily: the module touches native Application APIs at load time.
+    const Notifications = await import('expo-notifications');
+
     let { status } = await Notifications.getPermissionsAsync();
     if (status !== 'granted') {
       status = (await Notifications.requestPermissionsAsync()).status;
@@ -39,7 +47,6 @@ export async function registerPushToken() {
     await api.post('/api/notifications/expo-token', { token, platform: Platform.OS });
     registered = true;
   } catch (e) {
-    // Expo Go on Android can't obtain a remote push token — expected until a dev build exists.
     console.log('[push] Registration skipped:', e instanceof Error ? e.message : e);
   }
 }

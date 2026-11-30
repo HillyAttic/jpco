@@ -1,101 +1,348 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, useFocusEffect, type Href } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Badge, Card, Row, Screen, T } from '@/components/ui';
+import { Badge, Card, Row, Screen, SectionHeader, StatCard, T } from '@/components/ui';
 import { useSession } from '@/contexts/auth';
 import { useAttendance } from '@/hooks/use-attendance';
-import { fmtDuration, fmtTime } from '@/lib/format';
-import { colors } from '@/lib/theme';
+import { api } from '@/lib/api';
+import { fmtDate, fmtDuration, fmtTime } from '@/lib/format';
+import { colors, fonts } from '@/lib/theme';
+import type { Task } from '@/lib/types';
+
+type Tile = {
+  href: Href;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  tint: string;
+  color: string;
+};
+
+function greeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
 export default function Home() {
   const { session } = useSession();
   const { status, refresh } = useAttendance();
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [unread, setUnread] = useState(0);
+
+  const load = useCallback(async () => {
+    if (!session) return;
+    const uid = session.user.uid;
+    const [taskList, notifications] = await Promise.all([
+      api.get<Task[]>('/api/tasks?limit=200').catch(() => [] as Task[]),
+      api
+        .get<{ unreadCount: number }>(`/api/notifications?userId=${uid}&count=1`)
+        .catch(() => ({ unreadCount: 0 })),
+    ]);
+    setTasks(Array.isArray(taskList) ? taskList : []);
+    setUnread(notifications.unreadCount ?? 0);
+  }, [session]);
 
   useFocusEffect(
     useCallback(() => {
       void refresh();
-    }, [refresh])
+      void load();
+    }, [refresh, load])
   );
 
   const name =
     session?.profile?.displayName || session?.user.displayName || session?.user.email || 'there';
+  const initials = name
+    .split(' ')
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
 
-  const links: { href: Href; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-    { href: '/tasks', label: 'Tasks', icon: 'checkbox-outline' },
-    { href: '/clients', label: 'Clients', icon: 'business-outline' },
-    { href: '/leave', label: 'Leave', icon: 'calendar-outline' },
-    { href: '/documents', label: 'Documents', icon: 'document-text-outline' },
-    { href: '/vault', label: 'Access Vault', icon: 'key-outline' },
+  const open = tasks
+    .filter((task) => task.status !== 'completed')
+    .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+  const done = tasks.length - open.length;
+
+  const tiles: Tile[] = [
+    { href: '/tasks', label: 'Tasks', icon: 'checkbox-outline', tint: colors.blueSoft, color: colors.blue },
+    { href: '/clients', label: 'Clients', icon: 'business-outline', tint: colors.successSoft, color: colors.success },
+    { href: '/leave', label: 'Leave', icon: 'calendar-outline', tint: colors.warningSoft, color: colors.warning },
+    { href: '/documents', label: 'Documents', icon: 'document-text-outline', tint: colors.brandSoft, color: colors.brand },
+    { href: '/vault', label: 'Vault', icon: 'key-outline', tint: colors.dangerSoft, color: colors.danger },
   ];
   if (session?.role === 'admin' || session?.role === 'manager') {
-    links.push({ href: '/team', label: 'Team', icon: 'people-outline' });
+    tiles.push({ href: '/team', label: 'Team', icon: 'people-outline', tint: '#E9FBF0', color: colors.success });
   }
 
+  const header = (
+    <View style={styles.top}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T variant="label">
+          {greeting()} · {fmtDate(new Date())}
+        </T>
+        <T variant="title" numberOfLines={1}>
+          {name.split(' ')[0]}
+        </T>
+      </View>
+      <Link href="/notifications" asChild>
+        <Pressable style={styles.iconButton} accessibilityLabel="Alerts">
+          <Ionicons name="notifications-outline" size={21} color={colors.text} />
+          {unread > 0 ? <View style={styles.dot} /> : null}
+        </Pressable>
+      </Link>
+      <Link href="/profile" asChild>
+        <Pressable style={styles.avatar} accessibilityLabel="Profile">
+          <T style={styles.avatarText}>{initials}</T>
+        </Pressable>
+      </Link>
+    </View>
+  );
+
   return (
-    <Screen>
-      <View style={{ gap: 4 }}>
-        <T variant="title">Hello, {name.split(' ')[0]}</T>
-        <Row>
-          <Badge label={session?.role ?? 'employee'} tone="brand" />
-          <T variant="muted">{session?.user.email}</T>
-        </Row>
+    <Screen header={header}>
+      <View style={styles.hero}>
+        <View style={styles.heroCircleA} />
+        <View style={styles.heroCircleB} />
+
+        <T style={styles.heroLabel}>TODAY · ATTENDANCE</T>
+        <T variant="hero">
+          {status?.isClockedIn ? fmtDuration(status.elapsedTime) : '—'}
+        </T>
+        <T style={styles.heroSub}>
+          {status?.isClockedIn
+            ? status.isOnBreak
+              ? `On break since ${fmtTime(status.breakStartTime)}`
+              : `Clocked in at ${fmtTime(status.clockInTime)}`
+            : 'You are not clocked in yet.'}
+        </T>
+
+        <Link href="/attendance" asChild>
+          <Pressable style={({ pressed }) => [styles.heroButton, pressed && { opacity: 0.85 }]}>
+            <T style={styles.heroButtonText}>
+              {status?.isClockedIn ? 'View attendance' : 'Clock in now'}
+            </T>
+            <Ionicons name="arrow-forward" size={16} color={colors.brand} />
+          </Pressable>
+        </Link>
       </View>
 
-      <Card>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <T variant="h2">Attendance</T>
-          {status ? (
-            <Badge
-              label={status.isClockedIn ? (status.isOnBreak ? 'On break' : 'Clocked in') : 'Not clocked in'}
-              tone={status.isClockedIn ? (status.isOnBreak ? 'warning' : 'success') : 'muted'}
-            />
-          ) : null}
-        </Row>
-        {status?.isClockedIn ? (
-          <>
-            <T variant="muted">
-              Since {fmtTime(status.clockInTime)} · {fmtDuration(status.elapsedTime)} worked
-            </T>
-            <Link href="/attendance" asChild>
-              <Pressable style={styles.cta}>
-                <T style={{ color: colors.brand, fontWeight: '600' }}>Open attendance</T>
-              </Pressable>
-            </Link>
-          </>
-        ) : (
-          <T variant="muted">Clock in from the Attendance tab to start your day.</T>
-        )}
-      </Card>
+      <Row style={{ gap: 10, alignItems: 'stretch' }}>
+        <StatCard
+          title="Open tasks"
+          value={open.length}
+          icon={<Ionicons name="checkbox-outline" size={17} color={colors.blue} />}
+          tint={colors.blueSoft}
+          iconColor={colors.text}
+        />
+        <StatCard
+          title="Alerts"
+          value={unread}
+          icon={<Ionicons name="notifications-outline" size={17} color={colors.warning} />}
+          tint={colors.warningSoft}
+          iconColor={colors.text}
+        />
+        <StatCard
+          title="Done"
+          value={done}
+          icon={<Ionicons name="checkmark-done-outline" size={17} color={colors.success} />}
+          tint={colors.successSoft}
+          iconColor={colors.text}
+        />
+      </Row>
 
-      <Card style={{ paddingVertical: 4 }}>
-        {links.map((link, i) => (
-          <Link key={link.href as string} href={link.href} asChild>
-            <Pressable style={[styles.row, i > 0 && styles.rowBorder]}>
-              <View style={styles.iconWrap}>
-                <Ionicons name={link.icon} size={18} color={colors.brand} />
+      <SectionHeader title="Quick actions" />
+      <View style={styles.tiles}>
+        {tiles.map((tile) => (
+          <Link key={tile.href as string} href={tile.href} asChild>
+            <Pressable
+              style={({ pressed }) => [styles.tile, pressed && { opacity: 0.75, transform: [{ scale: 0.98 }] }]}>
+              <View style={[styles.tileIcon, { backgroundColor: tile.tint }]}>
+                <Ionicons name={tile.icon} size={20} color={tile.color} />
               </View>
-              <T style={{ flex: 1, fontWeight: '600' }}>{link.label}</T>
-              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              <T style={styles.tileLabel} numberOfLines={1}>
+                {tile.label}
+              </T>
             </Pressable>
           </Link>
         ))}
+      </View>
+
+      <SectionHeader
+        title="Up next"
+        action={
+          <Link href="/tasks" asChild>
+            <Pressable hitSlop={8}>
+              <T style={styles.seeAll}>See all</T>
+            </Pressable>
+          </Link>
+        }
+      />
+      <Card style={{ paddingVertical: 4, paddingHorizontal: 0, gap: 0 }}>
+        {open.length === 0 ? (
+          <T variant="muted" style={{ padding: 16 }}>
+            No open tasks. You're all caught up.
+          </T>
+        ) : (
+          open.slice(0, 3).map((task, index) => (
+            <Link key={task.id} href={`/task/${task.id}`} asChild>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.taskRow,
+                  index > 0 && styles.taskRowBorder,
+                  pressed && { backgroundColor: '#FAFBFC' },
+                ]}>
+                <View style={styles.taskCheck}>
+                  <Ionicons name="ellipse-outline" size={20} color={colors.faint} />
+                </View>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <T numberOfLines={1} style={styles.taskTitle}>
+                    {task.title}
+                  </T>
+                  <Row>
+                    <Badge
+                      label={task.priority}
+                      tone={
+                        task.priority === 'urgent'
+                          ? 'danger'
+                          : task.priority === 'high'
+                            ? 'warning'
+                            : 'brand'
+                      }
+                    />
+                    <T variant="muted" style={{ fontSize: 12 }}>
+                      Due {fmtDate(task.dueDate)}
+                    </T>
+                  </Row>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+              </Pressable>
+            </Link>
+          ))
+        )}
       </Card>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
-  rowBorder: { borderTopWidth: 1, borderTopColor: colors.border },
-  iconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: colors.brandSoft,
+  top: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 12,
+  },
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cta: { paddingTop: 4 },
+  dot: {
+    position: 'absolute',
+    top: 10,
+    right: 11,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.danger,
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { color: '#fff', fontFamily: fonts.bold, fontSize: 14 },
+  hero: {
+    backgroundColor: colors.brand,
+    borderRadius: 20,
+    padding: 20,
+    gap: 6,
+    overflow: 'hidden',
+    shadowColor: colors.brand,
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
+  },
+  heroCircleA: {
+    position: 'absolute',
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    top: -80,
+    right: -50,
+  },
+  heroCircleB: {
+    position: 'absolute',
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    bottom: -70,
+    left: -30,
+  },
+  heroLabel: {
+    color: 'rgba(255,255,255,0.75)',
+    fontSize: 11,
+    fontFamily: fonts.medium,
+    letterSpacing: 1,
+  },
+  heroSub: { color: 'rgba(255,255,255,0.85)', fontSize: 13, fontFamily: fonts.regular },
+  heroButton: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  heroButtonText: { color: colors.brand, fontFamily: fonts.medium, fontSize: 14 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: {
+    width: '48%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+  },
+  tileIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 13.5, color: colors.text },
+  seeAll: { color: colors.brand, fontFamily: fonts.medium, fontSize: 13 },
+  taskRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+  },
+  taskRowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  taskCheck: { width: 22, alignItems: 'center' },
+  taskTitle: { fontFamily: fonts.medium, fontSize: 14.5, color: colors.text },
 });
