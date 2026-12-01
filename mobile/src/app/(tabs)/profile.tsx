@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Badge, Card, Row, Screen, ScreenHeader, T } from '@/components/ui';
+import { AlertsButton } from '@/components/alerts-button';
 import { useSession } from '@/contexts/auth';
 import { colors, fonts } from '@/lib/theme';
 
@@ -25,7 +26,14 @@ export default function Profile() {
   ];
 
   return (
-    <Screen header={<ScreenHeader title="Profile" subtitle="Account and session" />}>
+    <Screen
+      header={
+        <ScreenHeader
+          title="Profile"
+          subtitle="Account and session"
+          right={<AlertsButton />}
+        />
+      }>
       <Card style={{ alignItems: 'center', paddingVertical: 22, gap: 8 }}>
         <View style={styles.avatar}>
           <T style={styles.initials}>{initials}</T>

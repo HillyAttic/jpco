@@ -5,18 +5,26 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Badge, Card, Row, Screen, SectionHeader, StatCard, T } from '@/components/ui';
 import { useSession } from '@/contexts/auth';
+import { useAccess } from '@/hooks/use-access';
 import { useAttendance } from '@/hooks/use-attendance';
+import { FEATURES, SECTION_LABELS, type FeatureSection } from '@/lib/access';
 import { api } from '@/lib/api';
 import { fmtDate, fmtDuration, fmtTime } from '@/lib/format';
 import { colors, fonts } from '@/lib/theme';
-import type { Task } from '@/lib/types';
+import type { SalarySlip, Task } from '@/lib/types';
 
 type Tile = {
-  href: Href;
+  href: string;
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   tint: string;
   color: string;
+};
+
+const SECTION_TINTS: Record<FeatureSection, { tint: string; color: string }> = {
+  main: { tint: colors.blueSoft, color: colors.blue },
+  management: { tint: colors.successSoft, color: colors.success },
+  admin: { tint: colors.dangerSoft, color: colors.danger },
 };
 
 function greeting() {
@@ -29,21 +37,31 @@ function greeting() {
 export default function Home() {
   const router = useRouter();
   const { session } = useSession();
+  const { can } = useAccess();
   const { status, refresh } = useAttendance();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [unread, setUnread] = useState(0);
+  const [docsAvailable, setDocsAvailable] = useState(false);
+  const [misAccess, setMisAccess] = useState(false);
 
   const load = useCallback(async () => {
     if (!session) return;
     const uid = session.user.uid;
-    const [taskList, notifications] = await Promise.all([
+    const [taskList, notifications, slips, letters, mis] = await Promise.all([
       api.get<Task[]>('/api/tasks?limit=200').catch(() => [] as Task[]),
       api
         .get<{ unreadCount: number }>(`/api/notifications?userId=${uid}&count=1`)
         .catch(() => ({ unreadCount: 0 })),
+      api.get<SalarySlip[]>('/api/payroll/slips').catch(() => [] as SalarySlip[]),
+      api.get<unknown[]>('/api/relieving-letters').catch(() => [] as unknown[]),
+      api.get<{ data?: { hasSheetAccess?: boolean } }>('/api/mis-config').catch(() => null),
     ]);
     setTasks(Array.isArray(taskList) ? taskList : []);
     setUnread(notifications.unreadCount ?? 0);
+    setDocsAvailable(
+      (Array.isArray(slips) && slips.length > 0) || (Array.isArray(letters) && letters.length > 0)
+    );
+    setMisAccess(Boolean(mis?.data?.hasSheetAccess));
   }, [session]);
 
   useFocusEffect(
@@ -67,15 +85,35 @@ export default function Home() {
     .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
   const done = tasks.length - open.length;
 
-  const tiles: Tile[] = [
-    { href: '/tasks', label: 'Tasks', icon: 'checkbox-outline', tint: colors.blueSoft, color: colors.blue },
-    { href: '/clients', label: 'Clients', icon: 'business-outline', tint: colors.successSoft, color: colors.success },
-    { href: '/leave', label: 'Leave', icon: 'calendar-outline', tint: colors.warningSoft, color: colors.warning },
-    { href: '/documents', label: 'Documents', icon: 'document-text-outline', tint: colors.brandSoft, color: colors.brand },
-    { href: '/vault', label: 'Vault', icon: 'key-outline', tint: colors.dangerSoft, color: colors.danger },
-  ];
-  if (session?.role === 'admin' || session?.role === 'manager') {
-    tiles.push({ href: '/team', label: 'Team', icon: 'people-outline', tint: '#E9FBF0', color: colors.success });
+  const groups: { section: FeatureSection; items: Tile[] }[] = (
+    ['main', 'management', 'admin'] as FeatureSection[]
+  )
+    .map((section) => ({
+      section,
+      items: Object.values(FEATURES)
+        .filter((feature) => {
+          if (feature.section !== section || feature.home === false) return false;
+          if (!can(feature.key)) return false;
+          if (feature.key === 'misTracker') return misAccess;
+          return true;
+        })
+        .map((feature) => ({
+          href: feature.href,
+          label: feature.title,
+          icon: feature.icon,
+          ...SECTION_TINTS[section],
+        })),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  if (docsAvailable) {
+    const management = groups.find((group) => group.section === 'management');
+    management?.items.push({
+      href: '/documents',
+      label: 'Documents',
+      icon: 'folder-open-outline',
+      ...SECTION_TINTS.management,
+    });
   }
 
   const header = (
@@ -156,25 +194,29 @@ export default function Home() {
         />
       </Row>
 
-      <SectionHeader title="Quick actions" />
-      <View style={styles.tiles}>
-        {tiles.map((tile) => (
-          <Pressable
-            key={tile.href as string}
-            onPress={() => router.push(tile.href)}
-            style={({ pressed }) => [
-              styles.tile,
-              pressed && { opacity: 0.75, transform: [{ scale: 0.98 }] },
-            ]}>
-            <View style={[styles.tileIcon, { backgroundColor: tile.tint }]}>
-              <Ionicons name={tile.icon} size={20} color={tile.color} />
-            </View>
-            <T style={styles.tileLabel} numberOfLines={1}>
-              {tile.label}
-            </T>
-          </Pressable>
-        ))}
-      </View>
+      {groups.map((group) => (
+        <View key={group.section}>
+          <SectionHeader title={SECTION_LABELS[group.section]} />
+          <View style={styles.tiles}>
+            {group.items.map((tile) => (
+              <Pressable
+                key={`${group.section}-${tile.href}`}
+                onPress={() => router.push(tile.href as Href)}
+                style={({ pressed }) => [
+                  styles.tile,
+                  pressed && { opacity: 0.75, transform: [{ scale: 0.98 }] },
+                ]}>
+                <View style={[styles.tileIcon, { backgroundColor: tile.tint }]}>
+                  <Ionicons name={tile.icon} size={20} color={tile.color} />
+                </View>
+                <T style={styles.tileLabel} numberOfLines={1}>
+                  {tile.label}
+                </T>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ))}
 
       <SectionHeader
         title="Up next"

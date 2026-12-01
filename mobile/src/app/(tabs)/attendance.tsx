@@ -14,6 +14,7 @@ import {
   StatCard,
   T,
 } from '@/components/ui';
+import { AlertsButton } from '@/components/alerts-button';
 import { useAttendance } from '@/hooks/use-attendance';
 import { fmtClock, fmtDate, fmtDuration, fmtTime, toDate } from '@/lib/format';
 import { colors, fonts } from '@/lib/theme';
@@ -46,7 +47,13 @@ export default function Attendance() {
 
   return (
     <Screen
-      header={<ScreenHeader title="Attendance" subtitle={fmtDate(new Date())} />}
+      header={
+        <ScreenHeader
+          title="Attendance"
+          subtitle={fmtDate(new Date())}
+          right={<AlertsButton />}
+        />
+      }
       refresh={{ refreshing: false, onRefresh: () => void refresh() }}>
       <View style={styles.hero}>
         <View style={styles.heroCircle} />

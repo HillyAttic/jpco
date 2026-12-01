@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Badge, Card, Empty, Loader, Row, Screen, ScreenHeader, Segmented, T } from '@/components/ui';
+import { AlertsButton } from '@/components/alerts-button';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { colors, fonts } from '@/lib/theme';
@@ -70,7 +71,13 @@ export default function Tasks() {
 
   return (
     <Screen
-      header={<ScreenHeader title="Tasks" subtitle={`${openCount} open · ${doneCount} completed`} />}
+      header={
+        <ScreenHeader
+          title="Tasks"
+          subtitle={`${openCount} open · ${doneCount} completed`}
+          right={<AlertsButton />}
+        />
+      }
       refresh={{
         refreshing,
         onRefresh: () => {

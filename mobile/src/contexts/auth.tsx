@@ -4,6 +4,7 @@ import {
   signOut as firebaseSignOut,
   type User,
 } from 'firebase/auth';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { api } from '@/lib/api';
@@ -68,6 +69,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    if (session) {
+      // The remembered map password is per-user; don't leak it across accounts.
+      await AsyncStorage.removeItem(`map-unlock:${session.user.uid}`).catch(() => {});
+    }
     await firebaseSignOut(auth);
   };
 

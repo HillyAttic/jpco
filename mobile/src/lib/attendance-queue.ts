@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { ApiError, api } from './api';
 
-type Location = { latitude: number; longitude: number } | undefined;
+type Location = { latitude: number; longitude: number; accuracy?: number } | undefined;
 
 export type QueuedAttendance =
   | {

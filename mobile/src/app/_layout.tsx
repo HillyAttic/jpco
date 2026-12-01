@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, type ReactNode } from 'react';
 
 import { AuthProvider, useSession } from '@/contexts/auth';
+import { AlertsButton } from '@/components/alerts-button';
 import { isExpoGo, registerPushToken } from '@/lib/push';
 import { colors, fonts } from '@/lib/theme';
 
@@ -91,15 +92,24 @@ export default function RootLayout() {
             headerStyle: { backgroundColor: '#fff' },
             headerTintColor: colors.text,
             headerTitleStyle: { fontFamily: fonts.bold, fontSize: 17 },
+            headerRight: () => <AlertsButton />,
           }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
           <Stack.Screen name="task/[id]" options={{ title: 'Task' }} />
+          <Stack.Screen
+            name="notifications"
+            options={{ title: 'Alerts', headerRight: () => null }}
+          />
           <Stack.Screen name="clients" options={{ title: 'Clients' }} />
           <Stack.Screen name="leave" options={{ title: 'Leave' }} />
           <Stack.Screen name="documents" options={{ title: 'Documents' }} />
           <Stack.Screen name="team" options={{ title: 'Team' }} />
           <Stack.Screen name="vault" options={{ title: 'Access Vault' }} />
+          <Stack.Screen name="feature/[key]" options={{ headerShown: false }} />
+          <Stack.Screen name="attendance-tray" options={{ headerShown: false }} />
+          <Stack.Screen name="password-manager" options={{ headerShown: false }} />
+          <Stack.Screen name="reports" options={{ headerShown: false }} />
         </Stack>
       </Gate>
     </AuthProvider>

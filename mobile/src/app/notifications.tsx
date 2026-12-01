@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Badge, Card, Empty, Loader, Row, Screen, ScreenHeader, T } from '@/components/ui';
+import { Badge, Card, Empty, Loader, Row, Screen, T } from '@/components/ui';
 import { useSession } from '@/contexts/auth';
 import { api } from '@/lib/api';
 import { fmtDate, fmtTime, toDate } from '@/lib/format';
@@ -79,17 +79,20 @@ export default function Notifications() {
   return (
     <Screen
       header={
-        <ScreenHeader
-          title="Alerts"
-          subtitle={unread > 0 ? `${unread} unread` : 'All caught up'}
-          right={
-            unread > 0 ? (
-              <Pressable onPress={() => void markAll()} disabled={marking} hitSlop={8}>
-                <T style={styles.markAll}>{marking ? 'Marking…' : 'Mark all read'}</T>
-              </Pressable>
-            ) : null
-          }
-        />
+        unread > 0 ? (
+          <Row
+            style={{
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              paddingHorizontal: 16,
+              paddingBottom: 8,
+            }}>
+            <T variant="muted">{unread} unread</T>
+            <Pressable onPress={() => void markAll()} disabled={marking} hitSlop={8}>
+              <T style={styles.markAll}>{marking ? 'Marking…' : 'Mark all read'}</T>
+            </Pressable>
+          </Row>
+        ) : undefined
       }>
       {error ? <T style={{ color: colors.danger, fontSize: 13 }}>{error}</T> : null}
       {loading ? <Loader /> : null}

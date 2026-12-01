@@ -65,9 +65,11 @@ export default function Documents() {
     <Screen>
       {error ? <T style={{ color: colors.danger }}>{error}</T> : null}
       {loading ? <Loader /> : null}
+      {!loading && slips.length === 0 && letters.length === 0 ? (
+        <Empty message="No documents available." />
+      ) : null}
 
-      <T variant="h2">Salary slips</T>
-      {!loading && slips.length === 0 ? <Empty message="No salary slips available." /> : null}
+      {slips.length > 0 ? <T variant="h2">Salary slips</T> : null}
       {slips.map((slip) => (
         <Card key={slip.id} style={{ paddingVertical: 12 }}>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -92,10 +94,11 @@ export default function Documents() {
         </Card>
       ))}
 
-      <T variant="h2" style={{ marginTop: 8 }}>
-        Relieving letters
-      </T>
-      {!loading && letters.length === 0 ? <Empty message="No relieving letters available." /> : null}
+      {letters.length > 0 ? (
+        <T variant="h2" style={{ marginTop: 8 }}>
+          Relieving letters
+        </T>
+      ) : null}
       {letters.map((letter) => (
         <Card key={letter.id} style={{ paddingVertical: 12 }}>
           <T style={{ fontWeight: '600' }}>{letter.letterNumber}</T>

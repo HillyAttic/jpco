@@ -1,32 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Pressable } from 'react-native';
 
 import { useSession } from '@/contexts/auth';
-import { api } from '@/lib/api';
 import { colors, fonts } from '@/lib/theme';
 
 export default function TabsLayout() {
   const { session } = useSession();
-  const [unread, setUnread] = useState(0);
-
-  useEffect(() => {
-    if (!session) return;
-    let alive = true;
-    const load = () =>
-      api
-        .get<{ unreadCount: number }>(`/api/notifications?userId=${session.user.uid}&count=1`)
-        .then((res) => {
-          if (alive) setUnread(res.unreadCount ?? 0);
-        })
-        .catch(() => {});
-    void load();
-    const id = setInterval(load, 60_000);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
-  }, [session]);
+  const canApprove = session?.role === 'admin' || session?.role === 'manager';
 
   return (
     <Tabs
@@ -38,6 +19,8 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontSize: 10, fontFamily: fonts.medium, marginBottom: 4 },
         tabBarItemStyle: { borderRadius: 14, marginHorizontal: 2, marginVertical: 4 },
         tabBarHideOnKeyboard: true,
+        // Static tab buttons: no ripple/press animation on the icons.
+        tabBarButton: ({ android_ripple: _ripple, ref: _ref, ...props }) => <Pressable {...props} />,
         tabBarStyle: {
           backgroundColor: '#fff',
           borderTopColor: colors.border,
@@ -70,24 +53,6 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="notifications"
-        options={{
-          title: 'Alerts',
-          tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
-          tabBarBadgeStyle: {
-            backgroundColor: colors.danger,
-            fontSize: 9,
-            fontFamily: fonts.medium,
-            minWidth: 16,
-            height: 16,
-            lineHeight: 15,
-          },
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="notifications-outline" size={21} color={color as string} />
-          ),
-        }}
-      />
-      <Tabs.Screen
         name="attendance"
         options={{
           title: 'Attendance',
@@ -95,6 +60,19 @@ export default function TabsLayout() {
             <Ionicons name="clipboard-outline" size={21} color={color as string} />
           ),
         }}
+      />
+      <Tabs.Screen
+        name="approvals"
+        options={
+          canApprove
+            ? {
+                title: 'Approvals',
+                tabBarIcon: ({ color }) => (
+                  <Ionicons name="checkmark-done-outline" size={21} color={color as string} />
+                ),
+              }
+            : { href: null }
+        }
       />
       <Tabs.Screen
         name="profile"

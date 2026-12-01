@@ -6,15 +6,83 @@ import { ApiError, api } from '@/lib/api';
 import { drainAttendanceQueue, enqueueAttendance } from '@/lib/attendance-queue';
 import type { AttendanceRecord, AttendanceStatus } from '@/lib/types';
 
-async function currentLocation(): Promise<{ latitude: number; longitude: number } | undefined> {
+export type CapturedLocation = {
+  latitude: number;
+  longitude: number;
+  accuracy?: number;
+};
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Location request timed out')), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
+
+/**
+ * Captures the device location for attendance. Throws with a user-facing
+ * message instead of silently returning undefined — the API treats location
+ * as optional, so swallowing errors here stored records with no coordinates.
+ */
+async function currentLocation(): Promise<CapturedLocation> {
+  const enabled = await Location.hasServicesEnabledAsync().catch(() => true);
+  if (!enabled) {
+    throw new Error('Location (GPS) is turned off. Enable location services and try again.');
+  }
+
+  const permission = await Location.requestForegroundPermissionsAsync();
+  if (permission.status !== 'granted') {
+    throw new Error(
+      'Location permission is required for attendance. Allow location access in Settings and try again.'
+    );
+  }
+
+  const toCoords = (position: Location.LocationObject): CapturedLocation => ({
+    latitude: position.coords.latitude,
+    longitude: position.coords.longitude,
+    accuracy:
+      typeof position.coords.accuracy === 'number' && Number.isFinite(position.coords.accuracy)
+        ? position.coords.accuracy
+        : undefined,
+  });
+
   try {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') return undefined;
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-  } catch {
-    // Location is optional on the API. Don't block attendance on it.
-    return undefined;
+    const position = await withTimeout(
+      Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+        mayShowUserSettingsDialog: true,
+      }),
+      15_000
+    );
+    return toCoords(position);
+  } catch (highError) {
+    // Fall back to a faster fix, then to the last cached position.
+    try {
+      const position = await withTimeout(
+        Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+          mayShowUserSettingsDialog: true,
+        }),
+        10_000
+      );
+      return toCoords(position);
+    } catch (balancedError) {
+      const last = await Location.getLastKnownPositionAsync().catch(() => null);
+      if (last) return toCoords(last);
+      console.warn('[attendance] location capture failed', { highError, balancedError });
+      throw new Error(
+        'Could not get your location. Turn on GPS, move to an open area and try again.'
+      );
+    }
   }
 }
 
@@ -58,11 +126,21 @@ export function useAttendance() {
     setBusy('in');
     setError(null);
     setNotice(null);
+
+    let location: CapturedLocation;
+    try {
+      location = await currentLocation();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not get your location');
+      setBusy(null);
+      return;
+    }
+
     const payload = {
       employeeId: userId,
       employeeName: session?.profile?.displayName || session?.user.email || '',
       timestamp: new Date().toISOString(),
-      location: await currentLocation(),
+      location,
     };
     try {
       await api.post('/api/attendance/clock-in', payload);
@@ -87,10 +165,20 @@ export function useAttendance() {
     setBusy('out');
     setError(null);
     setNotice(null);
+
+    let location: CapturedLocation;
+    try {
+      location = await currentLocation();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not get your location');
+      setBusy(null);
+      return;
+    }
+
     const payload = {
       recordId: status.currentRecordId,
       timestamp: new Date().toISOString(),
-      location: await currentLocation(),
+      location,
     };
     try {
       await api.post('/api/attendance/clock-out', payload);
