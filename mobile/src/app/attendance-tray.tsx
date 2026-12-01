@@ -21,6 +21,7 @@ import {
 } from '@/components/ui';
 import { useAccess } from '@/hooks/use-access';
 import { api } from '@/lib/api';
+import { shareCsv } from '@/lib/export';
 import { fmtDate, fmtDuration, fmtTime } from '@/lib/format';
 import { colors, fonts } from '@/lib/theme';
 import type { AttendanceRecord, Employee } from '@/lib/types';
@@ -64,8 +65,22 @@ function rangeStart(range: string): string | undefined {
 const employeeKey = (employee: Employee) =>
   (employee as any).id ?? employee.employeeId ?? employee.email;
 
+const pad2 = (value: number) => String(value).padStart(2, '0');
+
+/** ISO string → local `YYYY-MM-DDTHH:mm` for the edit inputs. */
+const toInputValue = (value?: string | null) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(
+    date.getHours()
+  )}:${pad2(date.getMinutes())}`;
+};
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
 export default function AttendanceTray() {
-  const { can, uid } = useAccess();
+  const { can, uid, isAdmin } = useAccess();
   const allowed = can('attendanceTray');
 
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -79,6 +94,13 @@ export default function AttendanceTray() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [editRecord, setEditRecord] = useState<TrayRecord | null>(null);
+  const [editIn, setEditIn] = useState('');
+  const [editOut, setEditOut] = useState('');
+  const [editStatus, setEditStatus] = useState('active');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!allowed) {
@@ -155,6 +177,98 @@ export default function AttendanceTray() {
     const start = new Date(record.clockIn).getTime();
     const end = new Date(record.clockOut).getTime();
     return fmtDuration(Math.max(0, (end - start) / 1000));
+  };
+
+  const openEdit = (record: TrayRecord) => {
+    setEditRecord(record);
+    setEditIn(toInputValue(record.clockIn));
+    setEditOut(toInputValue(record.clockOut));
+    setEditStatus(record.status || (record.clockOut ? 'completed' : 'active'));
+    setEditError(null);
+  };
+
+  const saveEdit = async () => {
+    if (!editRecord) return;
+    const clockIn = new Date(editIn);
+    if (!editIn || Number.isNaN(clockIn.getTime())) {
+      setEditError('Clock in must be a valid date/time.');
+      return;
+    }
+    let clockOut: Date | null = null;
+    if (editOut) {
+      clockOut = new Date(editOut);
+      if (Number.isNaN(clockOut.getTime())) {
+        setEditError('Clock out must be a valid date/time.');
+        return;
+      }
+      if (clockOut < clockIn) {
+        setEditError('Clock out must be after clock in.');
+        return;
+      }
+    }
+
+    const breakMs = (editRecord.breaks ?? []).reduce((sum, entry) => {
+      if (!entry.startTime || !entry.endTime) return sum;
+      const start = new Date(entry.startTime).getTime();
+      const end = new Date(entry.endTime).getTime();
+      return end > start ? sum + (end - start) : sum;
+    }, 0);
+    const total = clockOut ? Math.max(0, (clockOut.getTime() - clockIn.getTime() - breakMs) / 3600000) : 0;
+
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      await api.patch(`/api/attendance/${editRecord.id}`, {
+        clockIn: clockIn.toISOString(),
+        clockOut: clockOut ? clockOut.toISOString() : null,
+        status: editStatus,
+        totalHours: round2(total),
+        regularHours: round2(Math.min(total, 8)),
+        overtimeHours: round2(Math.max(total - 8, 0)),
+      });
+      setEditRecord(null);
+      await load();
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : 'Could not update attendance');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const exportRecords = async () => {
+    try {
+      await shareCsv(
+        `attendance-records-${range.toLowerCase().replace(/\s+/g, '-')}.csv`,
+        [
+          [
+            'Employee',
+            'Employee ID',
+            'Clock in',
+            'Clock out',
+            'Duration',
+            'Status',
+            'In latitude',
+            'In longitude',
+            'Out latitude',
+            'Out longitude',
+          ],
+          ...filtered.map((record) => [
+            nameFor(record),
+            record.employeeId,
+            record.clockIn ?? '',
+            record.clockOut ?? '',
+            duration(record),
+            record.status ?? (record.clockOut ? 'completed' : 'active'),
+            record.location?.clockIn?.latitude ?? '',
+            record.location?.clockIn?.longitude ?? '',
+            record.location?.clockOut?.latitude ?? '',
+            record.location?.clockOut?.longitude ?? '',
+          ]),
+        ]
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not export records');
+    }
   };
 
   // Map access gate + in-app map
@@ -349,6 +463,8 @@ export default function AttendanceTray() {
         />
       </Card>
 
+      <Button title="Export filtered records (CSV)" variant="secondary" onPress={() => void exportRecords()} />
+
       {error ? <T style={{ color: colors.danger }}>{error}</T> : null}
       {loading ? <Loader /> : null}
       {!loading && filtered.length === 0 ? (
@@ -414,6 +530,14 @@ export default function AttendanceTray() {
                   <T style={styles.link}>Calendar overview</T>
                 </Row>
               </Pressable>
+              {isAdmin ? (
+                <Pressable onPress={() => openEdit(record)} hitSlop={6}>
+                  <Row style={{ gap: 4 }}>
+                    <Ionicons name="create-outline" size={13} color={colors.brand} />
+                    <T style={styles.link}>Edit</T>
+                  </Row>
+                </Pressable>
+              ) : null}
             </Row>
           </Card>
         );
@@ -586,6 +710,91 @@ export default function AttendanceTray() {
                 </ScrollView>
               </>
             ) : null}
+          </Card>
+        </View>
+      </Modal>
+
+      {/* Edit attendance record (admin) */}
+      <Modal
+        visible={Boolean(editRecord)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditRecord(null)}>
+        <View style={styles.backdrop}>
+          <Card style={{ width: '88%', gap: 12 }}>
+            <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <T variant="h2">Edit attendance</T>
+                <T variant="muted" style={{ fontSize: 12 }}>
+                  {editRecord ? nameFor(editRecord) : ''}
+                </T>
+              </View>
+              <Pressable onPress={() => setEditRecord(null)} hitSlop={8}>
+                <Ionicons name="close" size={22} color={colors.muted} />
+              </Pressable>
+            </Row>
+
+            <Input
+              label="Clock in (YYYY-MM-DDTHH:mm)"
+              value={editIn}
+              onChangeText={setEditIn}
+              autoCapitalize="none"
+            />
+            <Input
+              label="Clock out (optional)"
+              value={editOut}
+              onChangeText={setEditOut}
+              autoCapitalize="none"
+            />
+
+            <T variant="label">Status</T>
+            <Row style={{ gap: 8 }}>
+              {['active', 'completed', 'incomplete'].map((option) => {
+                const active = editStatus === option;
+                return (
+                  <Pressable
+                    key={option}
+                    onPress={() => setEditStatus(option)}
+                    style={({ pressed }) => [
+                      {
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        borderColor: active ? colors.brandSoft : colors.border,
+                        backgroundColor: active ? colors.brandSoft : '#fff',
+                      },
+                      pressed && { opacity: 0.8 },
+                    ]}>
+                    <T
+                      style={{
+                        fontSize: 12,
+                        fontFamily: fonts.medium,
+                        color: active ? colors.brand : colors.muted,
+                      }}>
+                      {option}
+                    </T>
+                  </Pressable>
+                );
+              })}
+            </Row>
+
+            {editError ? <T style={{ color: colors.danger, fontSize: 13 }}>{editError}</T> : null}
+
+            <Row style={{ gap: 8 }}>
+              <Button
+                title="Cancel"
+                variant="ghost"
+                onPress={() => setEditRecord(null)}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title="Save"
+                loading={editSaving}
+                onPress={() => void saveEdit()}
+                style={{ flex: 1 }}
+              />
+            </Row>
           </Card>
         </View>
       </Modal>

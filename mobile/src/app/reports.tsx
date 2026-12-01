@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { Badge, Card, Empty, Loader, Row, Screen, ScreenHeader, T } from '@/components/ui';
+import { Badge, Button, Card, Empty, Loader, Row, Screen, ScreenHeader, T } from '@/components/ui';
 import { AlertsButton } from '@/components/alerts-button';
 import { useAccess } from '@/hooks/use-access';
 import { api } from '@/lib/api';
+import { shareCsv } from '@/lib/export';
 import { colors } from '@/lib/theme';
 
 interface Row {
@@ -48,6 +49,22 @@ export default function Reports() {
     void load();
   }, [load]);
 
+  const exportReport = async () => {
+    try {
+      await shareCsv(`recurring-task-report-${new Date().toISOString().slice(0, 10)}.csv`, [
+        ['Recurring task', 'Schedule', 'Client filter', 'Completions'],
+        ...rows.map(({ task, completions }) => [
+          task.name ?? task.title ?? 'Recurring task',
+          task.recurrencePattern ?? task.frequency ?? '',
+          task.clientFilter ?? '',
+          completions,
+        ]),
+      ]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not export report');
+    }
+  };
+
   if (!isManager) {
     return (
       <Screen header={<ScreenHeader title="Reports" right={<AlertsButton />} />}>
@@ -72,6 +89,8 @@ export default function Reports() {
           void load();
         },
       }}>
+      <Button title="Export CSV" variant="secondary" onPress={() => void exportReport()} />
+
       {error ? <T style={{ color: colors.danger }}>{error}</T> : null}
       {loading ? <Loader /> : null}
       {!loading && rows.length === 0 ? <Empty message="No recurring tasks to report." /> : null}
@@ -84,7 +103,9 @@ export default function Reports() {
             <Badge label={`${completions} completions`} tone="success" />
           </Row>
           <T variant="muted" style={{ fontSize: 13 }}>
-            {[task.frequency, task.clientFilter].filter(Boolean).join(' · ') || 'No schedule info'}
+            {[task.recurrencePattern ?? task.frequency, task.clientFilter]
+              .filter(Boolean)
+              .join(' · ') || 'No schedule info'}
           </T>
         </Card>
       ))}

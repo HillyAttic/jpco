@@ -87,7 +87,7 @@ ${body}
 
 export function salarySlipHtml(slip: SalarySlip, settings: SlipSettings | null): string {
   const company = settings?.companyName || 'JPCO';
-  const month = MONTHS[(slip.month ?? 1) - 1];
+  const month = MONTHS[slip.month ?? 0];
   const attendance = Object.entries(slip.attendanceBreakdown ?? {});
   const salary = Object.entries(slip.salaryBreakup ?? {});
 

@@ -3,8 +3,21 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Badge, Card, Empty, Loader, Row, Screen, ScreenHeader, Segmented, T } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  Empty,
+  Loader,
+  Row,
+  Screen,
+  ScreenHeader,
+  Segmented,
+  T,
+} from '@/components/ui';
 import { AlertsButton } from '@/components/alerts-button';
+import { TaskFormModal } from '@/components/task-form';
+import { useAccess } from '@/hooks/use-access';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { colors, fonts } from '@/lib/theme';
@@ -15,10 +28,12 @@ type Filter = (typeof FILTERS)[number];
 
 export default function Tasks() {
   const router = useRouter();
+  const { isManager } = useAccess();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [filter, setFilter] = useState<Filter>('Pending');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -85,6 +100,10 @@ export default function Tasks() {
           void load();
         },
       }}>
+      {isManager ? (
+        <Button title="New task" variant="secondary" onPress={() => setFormOpen(true)} />
+      ) : null}
+
       <Segmented options={[...FILTERS]} value={filter} onChange={(value) => setFilter(value as Filter)} />
 
       {error ? <T style={{ color: colors.danger, fontSize: 13 }}>{error}</T> : null}
@@ -160,6 +179,16 @@ export default function Tasks() {
           })}
         </Card>
       ) : null}
+
+      <TaskFormModal
+        visible={formOpen}
+        task={null}
+        onClose={() => setFormOpen(false)}
+        onSaved={() => {
+          setFormOpen(false);
+          void load();
+        }}
+      />
     </Screen>
   );
 }

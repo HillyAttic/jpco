@@ -103,6 +103,7 @@ export interface Credential {
 }
 
 export interface Employee {
+  id?: string;
   employeeId: string;
   name: string;
   email: string;

@@ -101,15 +101,17 @@ export default function RootLayout() {
             name="notifications"
             options={{ title: 'Alerts', headerRight: () => null }}
           />
-          <Stack.Screen name="clients" options={{ title: 'Clients' }} />
           <Stack.Screen name="leave" options={{ title: 'Leave' }} />
           <Stack.Screen name="documents" options={{ title: 'Documents' }} />
-          <Stack.Screen name="team" options={{ title: 'Team' }} />
           <Stack.Screen name="vault" options={{ title: 'Access Vault' }} />
           <Stack.Screen name="feature/[key]" options={{ headerShown: false }} />
           <Stack.Screen name="attendance-tray" options={{ headerShown: false }} />
-          <Stack.Screen name="password-manager" options={{ headerShown: false }} />
+          <Stack.Screen name="attendance-sheet" options={{ headerShown: false }} />
           <Stack.Screen name="reports" options={{ headerShown: false }} />
+          <Stack.Screen name="kanban" options={{ headerShown: false }} />
+          <Stack.Screen name="mis-tracker" options={{ headerShown: false }} />
+          <Stack.Screen name="form-builder" options={{ headerShown: false }} />
+          <Stack.Screen name="payroll" options={{ headerShown: false }} />
         </Stack>
       </Gate>
     </AuthProvider>

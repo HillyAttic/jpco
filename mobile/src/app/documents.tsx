@@ -74,7 +74,7 @@ export default function Documents() {
         <Card key={slip.id} style={{ paddingVertical: 12 }}>
           <Row style={{ justifyContent: 'space-between' }}>
             <T style={{ fontWeight: '600' }}>
-              {MONTHS[(slip.month ?? 1) - 1]} {slip.year}
+              {MONTHS[slip.month ?? 0]} {slip.year}
             </T>
             <T style={{ fontWeight: '700', color: colors.brand }}>
               {fmtMoney(slip.salaryBreakup?.netSalary)}

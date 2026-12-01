@@ -1,8 +1,10 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 
 import { Badge, Button, Card, Empty, Input, Loader, Row, Screen, T } from '@/components/ui';
+import { TaskFormModal } from '@/components/task-form';
+import { useAccess } from '@/hooks/use-access';
 import { api } from '@/lib/api';
 import { fmtDate, fmtTime } from '@/lib/format';
 import { colors } from '@/lib/theme';
@@ -10,7 +12,10 @@ import type { Task, TaskComment } from '@/lib/types';
 
 export default function TaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const { uid, isManager } = useAccess();
   const [task, setTask] = useState<Task | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [comments, setComments] = useState<TaskComment[]>([]);
   const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(true);
@@ -48,6 +53,27 @@ export default function TaskDetail() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const remove = () => {
+    if (!task) return;
+    Alert.alert('Delete task?', 'This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              await api.del(`/api/tasks/${task.id}`);
+              router.back();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : 'Could not delete task');
+            }
+          })();
+        },
+      },
+    ]);
   };
 
   const sendComment = async () => {
@@ -115,6 +141,20 @@ export default function TaskDetail() {
           loading={saving}
         />
 
+        {isManager || (task.assignedTo ?? []).includes(uid) ? (
+          <Row style={{ gap: 8 }}>
+            <Button
+              title="Edit"
+              variant="secondary"
+              onPress={() => setFormOpen(true)}
+              style={{ flex: 1 }}
+            />
+            {isManager ? (
+              <Button title="Delete" variant="danger" onPress={remove} style={{ flex: 1 }} />
+            ) : null}
+          </Row>
+        ) : null}
+
         <T variant="h2" style={{ marginTop: 8 }}>
           Comments ({comments.length})
         </T>
@@ -145,6 +185,16 @@ export default function TaskDetail() {
             loading={saving}
           />
         </View>
+
+        <TaskFormModal
+          visible={formOpen}
+          task={task}
+          onClose={() => setFormOpen(false)}
+          onSaved={() => {
+            setFormOpen(false);
+            void load();
+          }}
+        />
       </Screen>
     </KeyboardAvoidingView>
   );
