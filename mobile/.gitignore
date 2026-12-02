@@ -39,6 +39,10 @@ yarn-error.*
 
 example
 
+# Google Play service account key (never commit)
+google-play-service-account.json
+google-play-service-account*.json
+
 # generated native folders
 /ios
 /android
