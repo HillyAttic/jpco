@@ -3,6 +3,7 @@ import defaultTheme from "tailwindcss/defaultTheme";
 
 const config: Config = {
   content: ["./src/**/*.{js,jsx,tsx}"],
+  future: { hoverOnlyWhenSupported: true },
   darkMode: ["class"],
   theme: {
     extend: {
