@@ -45,8 +45,8 @@ export const viewport = {
   ],
   width: "device-width",
   initialScale: 1,
-  viewportFit: "cover",
-  interactiveWidget: "resizes-content",
+  maximumScale: 1,
+  userScalable: false,
 };
 
 export default function RootLayout({ children }: PropsWithChildren) {
