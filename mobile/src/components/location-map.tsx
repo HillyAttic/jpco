@@ -2,11 +2,25 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useMemo } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
 
 import { colors, fonts } from '@/lib/theme';
 
 const GOOGLE_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
+
+// react-native-maps resolves its native module at import time and throws when the
+// binary lacks it (Expo Go, or a dev client built before the map was added).
+// Requiring lazily keeps the rest of the app alive and lets TileMap take over.
+let mapsModule: typeof import('react-native-maps') | null | undefined;
+function getMaps() {
+  if (mapsModule === undefined) {
+    try {
+      mapsModule = require('react-native-maps');
+    } catch {
+      mapsModule = null;
+    }
+  }
+  return mapsModule;
+}
 
 /**
  * Renders the clock location with react-native-maps (Google Maps on Android).
@@ -25,11 +39,13 @@ export function LocationMap({
   width: number;
   height?: number;
 }) {
-  if (Platform.OS === 'android' && !GOOGLE_KEY) {
+  const maps = Platform.OS === 'android' && !GOOGLE_KEY ? null : getMaps();
+  if (!maps) {
     return (
       <TileMap latitude={latitude} longitude={longitude} width={width} height={height} />
     );
   }
+  const { default: MapView, Marker } = maps;
 
   return (
     <MapView
