@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
 import { Pressable } from 'react-native';
 
+import { SidebarProvider } from '@/components/sidebar';
 import { useSession } from '@/contexts/auth';
 import { colors, fonts } from '@/lib/theme';
 
@@ -10,7 +11,8 @@ export default function TabsLayout() {
   const canApprove = session?.role === 'admin' || session?.role === 'manager';
 
   return (
-    <Tabs
+    <SidebarProvider>
+      <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.brand,
@@ -62,6 +64,19 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="meeting"
+        options={
+          session?.role === 'admin'
+            ? {
+                title: 'Meeting',
+                tabBarIcon: ({ color }) => (
+                  <Ionicons name="calendar-outline" size={21} color={color as string} />
+                ),
+              }
+            : { href: null }
+        }
+      />
+      <Tabs.Screen
         name="approvals"
         options={
           canApprove
@@ -83,6 +98,7 @@ export default function TabsLayout() {
           ),
         }}
       />
-    </Tabs>
+      </Tabs>
+    </SidebarProvider>
   );
 }

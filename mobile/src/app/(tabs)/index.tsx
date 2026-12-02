@@ -3,6 +3,7 @@ import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { SidebarButton } from '@/components/sidebar';
 import { Badge, Card, Row, Screen, SectionHeader, StatCard, T } from '@/components/ui';
 import { useSession } from '@/contexts/auth';
 import { useAccess } from '@/hooks/use-access';
@@ -118,6 +119,7 @@ export default function Home() {
 
   const header = (
     <View style={styles.top}>
+      <SidebarButton />
       <View style={{ flex: 1, gap: 2 }}>
         <T variant="label">
           {greeting()} · {fmtDate(new Date())}

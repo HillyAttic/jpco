@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SidebarButton } from '@/components/sidebar';
 import { colors, fonts, shadow } from '@/lib/theme';
 
 export function Screen({
@@ -61,6 +62,7 @@ export function ScreenHeader({
 }) {
   return (
     <View style={styles.header}>
+      <SidebarButton />
       <View style={{ flex: 1, gap: 2 }}>
         <T variant="title">{title}</T>
         {subtitle ? <T variant="muted">{subtitle}</T> : null}

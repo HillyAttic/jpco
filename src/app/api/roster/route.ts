@@ -163,6 +163,15 @@ export async function PUT(request: NextRequest) {
     if (body.year) updates.year = body.year;
     if (body.notes !== undefined) updates.notes = body.notes;
 
+    // Single (client-based) tasks update a different field set.
+    if (body.taskType === 'single') {
+      if (body.clientId) updates.clientId = body.clientId;
+      if (body.clientName) updates.clientName = body.clientName;
+      if (body.taskDetail) updates.taskDetail = body.taskDetail;
+      if (body.timeStart) updates.timeStart = new Date(body.timeStart);
+      if (body.timeEnd) updates.timeEnd = new Date(body.timeEnd);
+    }
+
     const entry = await rosterAdminService.updateRosterEntry(body.id, updates);
 
     return NextResponse.json(entry);
