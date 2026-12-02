@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { useResponsive } from "@/hooks/use-responsive";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NAV_DATA } from "./data";
 import { ArrowLeftIcon, ChevronUp } from "./icons";
 import { MenuItem } from "./menu-item";
@@ -150,80 +150,180 @@ export function Sidebar() {
     });
   }, [pathname]);
 
-  // Touch gesture handlers for mobile swipe
-  const handleTouchStart = (e: React.TouchEvent) => {
-    if (!isMobile) return;
-    const touch = e.touches[0];
-    const startX = touch.clientX;
-    
-    const handleTouchMove = (moveEvent: TouchEvent) => {
-      const currentTouch = moveEvent.touches[0];
-      const deltaX = currentTouch.clientX - startX;
-      
-      // Swipe right to open, swipe left to close
-      if (deltaX > 50 && !isOpen) {
-        setIsOpen(true);
-        document.removeEventListener('touchmove', handleTouchMove);
-      } else if (deltaX < -50 && isOpen) {
-        setIsOpen(false);
-        document.removeEventListener('touchmove', handleTouchMove);
+  // Mobile drawer: finger-tracked drag + spring snap (see .mobile-drawer in CSS)
+  const panelRef = useRef<HTMLElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const DRAWER_TRANSITION = "transform 260ms cubic-bezier(0.32, 0.72, 0, 1)";
+
+  const settleDrawer = (open: boolean, width: number) => {
+    const el = panelRef.current;
+    if (el) {
+      // Animate inline to the target, then hand back to the class so no inline residue is left
+      el.style.transition = DRAWER_TRANSITION;
+      el.style.transform = open ? "translateX(0px)" : `translateX(-${width}px)`;
+      const clear = () => {
+        el.style.transition = "";
+        el.style.transform = "";
+        el.removeEventListener("transitionend", clear);
+      };
+      el.addEventListener("transitionend", clear, { once: true });
+      setTimeout(clear, 400);
+    }
+    const scrim = scrimRef.current;
+    if (scrim) {
+      scrim.style.transition = "opacity 260ms ease-out";
+      scrim.style.opacity = open ? "1" : "0";
+      setTimeout(() => {
+        scrim.style.transition = "";
+        scrim.style.opacity = "";
+      }, 400);
+    }
+    setIsOpen(open);
+  };
+
+  const startDrawerDrag = (e: React.PointerEvent) => {
+    if (!isMobile || e.pointerType === "mouse") return;
+    const el = panelRef.current;
+    if (!el) return;
+
+    const width = el.offsetWidth || 290;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const base = isOpen ? 0 : -width;
+    let dragging = false;
+    let lastX = startX;
+    let lastT = performance.now();
+    let vx = 0; // px per ms
+
+    const clamp = (v: number) => Math.min(0, Math.max(-width, v));
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+
+      if (!dragging) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx)) {
+          cleanup(); // vertical intent: let the nav scroll
+          return;
+        }
+        dragging = true;
+        el.style.transition = "none";
+        if (scrimRef.current) scrimRef.current.style.transition = "none";
+      }
+
+      const now = performance.now();
+      const dt = now - lastT || 16;
+      vx = (ev.clientX - lastX) / dt;
+      lastX = ev.clientX;
+      lastT = now;
+
+      const offset = clamp(base + dx);
+      el.style.transform = `translateX(${offset}px)`;
+      if (scrimRef.current) {
+        scrimRef.current.style.opacity = String(1 + offset / width);
       }
     };
 
-    document.addEventListener('touchmove', handleTouchMove, { passive: true });
-    setTimeout(() => document.removeEventListener('touchmove', handleTouchMove), 300);
+    const onUp = () => {
+      cleanup();
+      if (!dragging) return;
+
+      const offset = clamp(base + (lastX - startX));
+      const progress = 1 + offset / width;
+      // Ignore stale velocity if the finger paused before lifting
+      const velocity = performance.now() - lastT > 80 ? 0 : vx;
+      // Fling beats position; otherwise snap past ~35% open
+      const open =
+        velocity > 0.35 ? true : velocity < -0.35 ? false : progress > 0.35;
+      settleDrawer(open, width);
+
+      // A drag must not also click the nav item underneath the finger
+      const swallow = (ev: MouseEvent) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      };
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(
+        () => window.removeEventListener("click", swallow, { capture: true }),
+        350
+      );
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
 
   const getSidebarWidth = () => {
-    if (variant === 'mobile') return isOpen ? 'w-full' : 'w-0';
+    if (variant === 'mobile') return "";
     if (variant === 'tablet') return isOpen ? 'w-64' : 'w-0';
     return isOpen ? 'w-[290px]' : 'w-0';
   };
 
   const getSidebarClasses = () => {
-    const baseClasses = "overflow-hidden border-r border-gray-100 bg-white transition-all duration-200 ease-in-out dark:border-white/[0.06] dark:bg-[#1c1c1e]";
-    
+    const baseClasses = "overflow-hidden border-r border-gray-100 bg-white dark:border-white/[0.06] dark:bg-[#1c1c1e]";
+
     if (variant === 'mobile') {
       return cn(
         baseClasses,
-        "fixed bottom-0 top-0 z-50 max-w-[290px]",
-        getSidebarWidth()
+        "mobile-drawer fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[290px]",
+        isOpen ? "translate-x-0" : "-translate-x-full"
       );
     }
-    
+
     if (variant === 'tablet') {
       return cn(
         baseClasses,
-        "sticky top-0 h-screen",
+        "sticky top-0 h-screen transition-all duration-200 ease-in-out",
         getSidebarWidth()
       );
     }
-    
+
     return cn(
       baseClasses,
-      "sticky top-0 h-screen max-w-[290px]",
+      "sticky top-0 h-screen max-w-[290px] transition-all duration-200 ease-in-out",
       getSidebarWidth()
     );
   };
 
   return (
     <>
-      {/* Mobile Overlay */}
-      {isMobile && isOpen && (
+      {/* Mobile overlay - fades with the drag instead of appearing late */}
+      {isMobile && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm transition-opacity duration-300"
+          ref={scrimRef}
+          className={cn(
+            "fixed inset-0 z-40 bg-black/40 backdrop-blur-sm transition-opacity duration-300",
+            isOpen ? "opacity-100" : "pointer-events-none opacity-0"
+          )}
           onClick={() => setIsOpen(false)}
-          onTouchStart={handleTouchStart}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Left-edge gesture zone: swipe right from the screen edge to open */}
+      {isMobile && !isOpen && (
+        <div
+          className="fixed inset-y-0 left-0 z-[45] w-5 touch-pan-y"
+          onPointerDown={startDrawerDrag}
           aria-hidden="true"
         />
       )}
 
       <aside
+        ref={panelRef}
         className={getSidebarClasses()}
         aria-label="Main navigation"
         aria-hidden={!isOpen && variant !== 'tablet'}
         inert={!isOpen && variant !== 'tablet'}
-        onTouchStart={handleTouchStart}
+        onPointerDown={startDrawerDrag}
       >
         <div className="flex h-full flex-col py-6 pl-6 pr-2 md:py-10 md:pl-[25px] md:pr-[7px]">
           {/* Header */}
@@ -264,7 +364,7 @@ export function Sidebar() {
 
           {/* Navigation */}
           <div className={cn(
-            "mt-6 flex-1 overflow-y-scroll pr-3 custom-sidebar-scrollbar",
+            "mt-6 flex-1 overflow-y-scroll overscroll-contain pr-3 custom-sidebar-scrollbar",
             "md:mt-10",
             "pb-20 md:pb-0"
           )}>

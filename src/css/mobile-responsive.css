@@ -3,6 +3,46 @@
  * Enhanced mobile-first responsive design for all devices
  */
 
+/* Native-feel platform layer - global on purpose. These are the tells that
+   make an installed PWA still read as "a website in a browser". */
+html {
+  -webkit-tap-highlight-color: transparent; /* no gray flash on tap */
+  -webkit-text-size-adjust: 100%; /* no font inflation in landscape */
+}
+
+html,
+body {
+  overscroll-behavior: none; /* no pull-to-refresh / rubber-band hijack */
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation; /* fire click immediately on tap (pinch zoom still works) */
+}
+
+button,
+[role="button"] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none; /* no long-press select/callout on controls */
+}
+
+@media (hover: none) and (pointer: coarse) {
+  /* Native responds on touch-down, not release. Give tap something to show. */
+  button:active,
+  [role="button"]:active {
+    opacity: 0.7;
+  }
+}
+
+/* Mobile drawer: GPU slide, iOS-like snap curve, vertical scroll stays with the browser */
+.mobile-drawer {
+  transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Modal Open - Hide Header */
 body.modal-open header {
   display: none !important;
@@ -94,7 +134,8 @@ body.modal-open header {
   /* Modal optimizations */
   .modal {
     margin: 1rem;
-    max-height: calc(100vh - 2rem);
+    max-height: calc(100vh - 2rem); /* fallback */
+    max-height: calc(100dvh - 2rem);
     overflow-y: auto;
   }
 }
@@ -179,20 +220,8 @@ body.modal-open header {
 }
 
 /* Touch Device Optimizations */
-@media (hover: none) and (pointer: coarse) {
-
-  /* Remove hover effects on touch devices */
-  *:hover {
-    transition: none;
-  }
-
-  /* Prevent text selection on buttons */
-  button {
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-}
+/* Hover styles are gated via Tailwind's hoverOnlyWhenSupported (tailwind.config.ts),
+   so nothing sticks after a tap. Press feedback lives in the platform layer above. */
 
 /* High DPI Displays */
 @media (-webkit-min-device-pixel-ratio: 2),
