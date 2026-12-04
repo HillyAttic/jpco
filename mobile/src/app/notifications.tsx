@@ -1,14 +1,35 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Badge, Card, Empty, Loader, Row, Screen, T } from '@/components/ui';
+import { Card, Empty, Loader, Row, Screen, T } from '@/components/ui';
 import { useSession } from '@/contexts/auth';
 import { api } from '@/lib/api';
 import { fmtDate, fmtTime, toDate } from '@/lib/format';
+import { notificationHref } from '@/lib/notification-route';
 import { colors, fonts } from '@/lib/theme';
 import type { AppNotification } from '@/lib/types';
+
+const TYPE_STYLES: Record<
+  string,
+  { icon: keyof typeof Ionicons.glyphMap; tint: string; color: string }
+> = {
+  task: { icon: 'checkmark-circle-outline', tint: colors.blueSoft, color: colors.blue },
+  attendance: { icon: 'time-outline', tint: colors.successSoft, color: colors.success },
+  team: { icon: 'people-outline', tint: colors.brandSoft, color: colors.brand },
+  employee: { icon: 'people-outline', tint: colors.warningSoft, color: '#B45309' },
+  leave_request: { icon: 'calendar-outline', tint: colors.blueSoft, color: colors.blue },
+  leave_approved: { icon: 'checkmark-circle-outline', tint: colors.successSoft, color: colors.success },
+  leave_rejected: { icon: 'close-circle-outline', tint: colors.dangerSoft, color: colors.danger },
+};
+
+const typeStyle = (type?: string) =>
+  TYPE_STYLES[type ?? ''] ?? {
+    icon: 'notifications-outline' as const,
+    tint: colors.brandSoft,
+    color: colors.brand,
+  };
 
 function relativeTime(value?: string) {
   const date = toDate(value);
@@ -24,9 +45,11 @@ function relativeTime(value?: string) {
 
 export default function Notifications() {
   const { session } = useSession();
+  const router = useRouter();
   const uid = session?.user.uid;
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [marking, setMarking] = useState(false);
 
@@ -42,14 +65,35 @@ export default function Notifications() {
       setError(e instanceof Error ? e.message : 'Failed to load notifications');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [uid]);
 
   useFocusEffect(
     useCallback(() => {
       void load();
+      // Keep the list fresh while the screen is open, like the web bell panel.
+      const timer = setInterval(() => void load(), 30_000);
+      return () => clearInterval(timer);
     }, [load])
   );
+
+  const open = (item: AppNotification) => {
+    void markRead(item);
+    const href = notificationHref(item);
+    if (href) router.push(href as Href);
+  };
+
+  const remove = async (item: AppNotification) => {
+    const previous = items;
+    setItems((prev) => prev.filter((n) => n.id !== item.id));
+    try {
+      await api.post('/api/notifications', { action: 'delete', notificationId: item.id });
+    } catch (e) {
+      setItems(previous);
+      setError(e instanceof Error ? e.message : 'Could not delete notification');
+    }
+  };
 
   const markRead = async (item: AppNotification) => {
     if (item.read) return;
@@ -93,7 +137,14 @@ export default function Notifications() {
             </Pressable>
           </Row>
         ) : undefined
-      }>
+      }
+      refresh={{
+        refreshing,
+        onRefresh: () => {
+          setRefreshing(true);
+          void load();
+        },
+      }}>
       {error ? <T style={{ color: colors.danger, fontSize: 13 }}>{error}</T> : null}
       {loading ? <Loader /> : null}
       {!loading && items.length === 0 ? (
@@ -105,20 +156,22 @@ export default function Notifications() {
 
       {items.length > 0 ? (
         <Card style={{ paddingVertical: 2, paddingHorizontal: 0, gap: 0 }}>
-          {items.map((item, index) => (
+          {items.map((item, index) => {
+            const style = typeStyle(item.type);
+            return (
             <Pressable
               key={item.id}
-              onPress={() => void markRead(item)}
+              onPress={() => open(item)}
               style={({ pressed }) => [
                 styles.row,
                 index > 0 && styles.border,
                 pressed && { backgroundColor: '#FAFBFC' },
               ]}>
-              <View style={[styles.iconTile, { backgroundColor: item.read ? '#F3F4F6' : colors.brandSoft }]}>
+              <View style={[styles.iconTile, { backgroundColor: item.read ? '#F3F4F6' : style.tint }]}>
                 <Ionicons
-                  name={item.read ? 'notifications-outline' : 'notifications'}
+                  name={style.icon}
                   size={18}
-                  color={item.read ? colors.muted : colors.brand}
+                  color={item.read ? colors.muted : style.color}
                 />
               </View>
 
@@ -141,8 +194,17 @@ export default function Notifications() {
               </View>
 
               {!item.read ? <View style={styles.dot} /> : null}
+
+              <Pressable
+                accessibilityLabel="Delete notification"
+                hitSlop={8}
+                onPress={() => void remove(item)}
+                style={styles.deleteButton}>
+                <Ionicons name="trash-outline" size={16} color={colors.danger} />
+              </Pressable>
             </Pressable>
-          ))}
+            );
+          })}
         </Card>
       ) : null}
     </Screen>
@@ -169,4 +231,5 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 14, color: colors.text },
   time: { fontSize: 11 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand, marginTop: 6 },
+  deleteButton: { padding: 4, marginTop: 2 },
 });

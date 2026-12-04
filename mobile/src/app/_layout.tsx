@@ -1,12 +1,14 @@
 import { useFonts } from 'expo-font';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, useRouter, useSegments, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import { AuthProvider, useSession } from '@/contexts/auth';
 import { AlertsButton } from '@/components/alerts-button';
+import type { NotificationResponse } from 'expo-notifications';
 import { isExpoGo, registerPushToken } from '@/lib/push';
+import { notificationHref } from '@/lib/notification-route';
 import { colors, fonts } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -15,6 +17,7 @@ function Gate({ children }: { children: ReactNode }) {
   const { session, loading } = useSession();
   const segments = useSegments();
   const router = useRouter();
+  const handledResponse = useRef<string | null>(null);
 
   useEffect(() => {
     if (loading) return;
@@ -52,12 +55,25 @@ function Gate({ children }: { children: ReactNode }) {
           shouldSetBadge: false,
         }),
       });
-      sub = Notifications.addNotificationResponseReceivedListener((response) => {
+
+      const route = (response: NotificationResponse) => {
+        // Session is still loading on a cold start — the effect re-runs once it exists.
         if (!session) return;
-        const data = response.notification.request.content.data as { taskId?: string } | undefined;
-        if (data?.taskId) router.push(`/task/${data.taskId}`);
-        else router.push('/notifications');
-      });
+        const id = response.notification.request.identifier;
+        if (handledResponse.current === id) return;
+        handledResponse.current = id;
+        const data = response.notification.request.content.data as
+          | { taskId?: string; url?: string }
+          | undefined;
+        const href = notificationHref({ data });
+        router.push((href ?? '/notifications') as Href);
+      };
+
+      sub = Notifications.addNotificationResponseReceivedListener(route);
+
+      // Cold start: the tap that launched the app happened before this listener existed.
+      const last = await Notifications.getLastNotificationResponseAsync();
+      if (last && !cancelled) route(last);
     })();
     return () => {
       cancelled = true;

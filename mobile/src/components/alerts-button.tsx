@@ -27,6 +27,9 @@ export function AlertsButton() {
   useFocusEffect(
     useCallback(() => {
       void load();
+      // Match the web bell: poll the unread count while the screen is focused.
+      const timer = setInterval(() => void load(), 30_000);
+      return () => clearInterval(timer);
     }, [load])
   );
 

@@ -61,6 +61,8 @@ export interface AppNotification {
   type?: string;
   read?: boolean;
   createdAt?: string;
+  actionUrl?: string;
+  data?: { url?: string; taskId?: string; [key: string]: unknown };
 }
 
 export interface LeaveRequest {
