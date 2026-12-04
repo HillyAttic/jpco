@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 
 import { Button, Input, Row, T } from '@/components/ui';
+import { DatePickerModal, displayDate, PickerField } from '@/components/pickers';
 import { api } from '@/lib/api';
 import { loadEmployeeOptions } from '@/lib/options';
 import { colors, fonts } from '@/lib/theme';
@@ -44,6 +45,7 @@ export function TaskFormModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [keyboardUp, setKeyboardUp] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
 
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardUp(true));
@@ -64,6 +66,7 @@ export function TaskFormModal({
     setAssignedTo(Array.isArray(task?.assignedTo) ? task.assignedTo : []);
     setQuery('');
     setKeyboardUp(false);
+    setDatePickerOpen(false);
     setError(null);
     loadEmployeeOptions()
       .then(setEmployees)
@@ -101,7 +104,8 @@ export function TaskFormModal({
     : employees;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <>
+      <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[styles.backdrop, keyboardUp && styles.backdropKeyboard]}>
@@ -123,12 +127,11 @@ export function TaskFormModal({
                 placeholder="Optional details"
                 multiline
               />
-              <Input
-                label="Due date (YYYY-MM-DD)"
-                value={dueDate}
-                onChangeText={setDueDate}
-                placeholder="2026-12-01"
-                autoCapitalize="none"
+              <PickerField
+                label="Due date"
+                value={displayDate(dueDate)}
+                placeholder="Pick a date"
+                onPress={() => setDatePickerOpen(true)}
               />
 
               <ChipRow label="Priority" options={PRIORITIES} value={[priority]} onChange={(v) => setPriority(v[0])} />
@@ -197,7 +200,15 @@ export function TaskFormModal({
           </Row>
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+      </Modal>
+
+      <DatePickerModal
+        visible={datePickerOpen}
+        value={dueDate}
+        onClose={() => setDatePickerOpen(false)}
+        onSelect={setDueDate}
+      />
+    </>
   );
 }
 

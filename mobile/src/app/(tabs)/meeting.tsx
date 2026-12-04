@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 
 import { Button, Card, Empty, Input, Row, Screen, ScreenHeader, Segmented, T } from '@/components/ui';
+import { DatePickerModal, displayDate, PickerField, TimePickerModal } from '@/components/pickers';
 import { useAccess } from '@/hooks/use-access';
 import type { FormOption } from '@/lib/access';
 import { api } from '@/lib/api';
@@ -39,6 +40,8 @@ interface RosterEntry {
 }
 
 type Cell = { date: Date; tasks: RosterEntry[] } | null;
+
+type PickerKind = 'singleDate' | 'startTime' | 'endTime' | 'multiStart' | 'multiEnd';
 
 interface Draft {
   type: 'single' | 'multi';
@@ -156,6 +159,7 @@ export default function Meeting() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [picker, setPicker] = useState<PickerKind | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -220,6 +224,7 @@ export default function Meeting() {
     setDraft(emptyDraft(date));
     setClientQuery('');
     setClientOpen(false);
+    setPicker(null);
     setFormError(null);
     if (employees.length === 0) {
       void loadEmployeeOptions()
@@ -238,6 +243,7 @@ export default function Meeting() {
     setEditing(entry);
     setClientQuery('');
     setClientOpen(false);
+    setPicker(null);
     setFormError(null);
 
     if (entry.taskType === 'single') {
@@ -279,6 +285,7 @@ export default function Meeting() {
     setDraft(null);
     setEditing(null);
     setClientOpen(false);
+    setPicker(null);
     setFormError(null);
   };
 
@@ -798,33 +805,29 @@ export default function Meeting() {
                     onChangeText={(taskDetail) => patchDraft({ taskDetail })}
                     placeholder="e.g. GSTR-3B filing"
                   />
-                  <Input
+                  <PickerField
                     label="Date"
-                    value={draft?.startDate ?? ''}
-                    onChangeText={(startDate) => patchDraft({ startDate })}
-                    placeholder="YYYY-MM-DD"
-                    autoCapitalize="none"
-                    autoCorrect={false}
+                    value={displayDate(draft?.startDate)}
+                    placeholder="Pick a date"
+                    onPress={() => setPicker('singleDate')}
                   />
                   <Row style={{ gap: 10, alignItems: 'flex-start' }}>
                     <View style={{ flex: 1 }}>
-                      <Input
+                      <PickerField
                         label="Start time"
                         value={draft?.timeStart ?? ''}
-                        onChangeText={(timeStart) => patchDraft({ timeStart })}
-                        placeholder="HH:MM"
-                        autoCapitalize="none"
-                        autoCorrect={false}
+                        placeholder="Pick a time"
+                        icon="time-outline"
+                        onPress={() => setPicker('startTime')}
                       />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Input
+                      <PickerField
                         label="End time"
                         value={draft?.timeEnd ?? ''}
-                        onChangeText={(timeEnd) => patchDraft({ timeEnd })}
-                        placeholder="HH:MM"
-                        autoCapitalize="none"
-                        autoCorrect={false}
+                        placeholder="Pick a time"
+                        icon="time-outline"
+                        onPress={() => setPicker('endTime')}
                       />
                     </View>
                   </Row>
@@ -839,23 +842,19 @@ export default function Meeting() {
                   />
                   <Row style={{ gap: 10, alignItems: 'flex-start' }}>
                     <View style={{ flex: 1 }}>
-                      <Input
+                      <PickerField
                         label="Start date"
-                        value={draft?.startDate ?? ''}
-                        onChangeText={(startDate) => patchDraft({ startDate })}
-                        placeholder="YYYY-MM-DD"
-                        autoCapitalize="none"
-                        autoCorrect={false}
+                        value={displayDate(draft?.startDate)}
+                        placeholder="Pick a date"
+                        onPress={() => setPicker('multiStart')}
                       />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Input
+                      <PickerField
                         label="End date"
-                        value={draft?.endDate ?? ''}
-                        onChangeText={(endDate) => patchDraft({ endDate })}
-                        placeholder="YYYY-MM-DD"
-                        autoCapitalize="none"
-                        autoCorrect={false}
+                        value={displayDate(draft?.endDate)}
+                        placeholder="Pick a date"
+                        onPress={() => setPicker('multiEnd')}
                       />
                     </View>
                   </Row>
@@ -889,6 +888,24 @@ export default function Meeting() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <DatePickerModal
+        visible={picker === 'singleDate' || picker === 'multiStart' || picker === 'multiEnd'}
+        value={picker === 'multiEnd' ? draft?.endDate : draft?.startDate}
+        onClose={() => setPicker(null)}
+        onSelect={(date) =>
+          patchDraft(picker === 'multiEnd' ? { endDate: date } : { startDate: date })
+        }
+      />
+
+      <TimePickerModal
+        visible={picker === 'startTime' || picker === 'endTime'}
+        value={picker === 'endTime' ? draft?.timeEnd : draft?.timeStart}
+        onClose={() => setPicker(null)}
+        onSelect={(time) =>
+          patchDraft(picker === 'endTime' ? { timeEnd: time } : { timeStart: time })
+        }
+      />
     </Screen>
   );
 }

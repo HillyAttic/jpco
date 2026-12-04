@@ -169,7 +169,9 @@ export default function Profile() {
         <T style={styles.name}>{name}</T>
         <T variant="muted">{session?.user.email}</T>
         <View style={{ width: '100%', alignItems: 'center', gap: 12 }}>
-          <Badge label={session?.role ?? 'employee'} tone="brand" />
+          <View>
+            <Badge label={session?.role ?? 'employee'} tone="brand" />
+          </View>
           <Pressable
             accessibilityLabel="Edit profile"
             onPress={openEdit}
