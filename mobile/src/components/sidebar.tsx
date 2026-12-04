@@ -58,8 +58,8 @@ export function SidebarButton() {
       accessibilityRole="button"
       hitSlop={10}
       onPress={control.open}
-      style={({ pressed }) => [styles.menuButton, pressed && { opacity: 0.5 }]}>
-      <Ionicons name="menu" size={24} color={colors.text} />
+      style={({ pressed }) => [styles.menuButton, pressed && { opacity: 0.6 }]}>
+      <Ionicons name="menu" size={20} color={colors.text} />
     </Pressable>
   );
 }
@@ -147,6 +147,7 @@ function SidebarDrawer({ visible, onClose }: { visible: boolean; onClose: () => 
                   pathname === '/' && styles.itemActive,
                   pressed && styles.itemPressed,
                 ]}>
+                {pathname === '/' ? <View style={styles.activeBar} /> : null}
                 <Ionicons
                   name="home-outline"
                   size={20}
@@ -172,6 +173,7 @@ function SidebarDrawer({ visible, onClose }: { visible: boolean; onClose: () => 
                           active && styles.itemActive,
                           pressed && styles.itemPressed,
                         ]}>
+                        {active ? <View style={styles.activeBar} /> : null}
                         <Ionicons
                           name={feature.icon}
                           size={20}
@@ -217,15 +219,30 @@ function SidebarDrawer({ visible, onClose }: { visible: boolean; onClose: () => 
 }
 
 const styles = StyleSheet.create({
-  menuButton: { paddingVertical: 4, paddingRight: 4 },
+  menuButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   overlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(16, 24, 40, 0.45)' },
   backdrop: { flex: 1 },
   panel: {
     backgroundColor: colors.card,
-    paddingHorizontal: 14,
-    borderTopRightRadius: 20,
-    borderBottomRightRadius: 20,
-    ...shadow,
+    paddingHorizontal: 12,
+    borderTopRightRadius: 24,
+    borderBottomRightRadius: 24,
+    borderRightWidth: 1,
+    borderRightColor: colors.border,
+    shadowColor: '#101828',
+    shadowOffset: { width: 4, height: 0 },
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
+    elevation: 16,
   },
   brandRow: {
     flexDirection: 'row',
@@ -262,12 +279,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
+    paddingVertical: 11,
+    paddingLeft: 14,
+    paddingRight: 10,
     borderRadius: 10,
   },
   itemActive: { backgroundColor: colors.brandSoft },
   itemPressed: { opacity: 0.6 },
+  activeBar: {
+    position: 'absolute',
+    left: 4,
+    top: 8,
+    bottom: 8,
+    width: 3,
+    borderRadius: 2,
+    backgroundColor: colors.brand,
+  },
   itemText: { fontSize: 14, fontFamily: fonts.regular, color: colors.text2 },
   itemTextActive: { fontFamily: fonts.medium, color: colors.brand },
   footer: {

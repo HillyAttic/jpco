@@ -56,12 +56,16 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="attendance"
-        options={{
-          title: 'Attendance',
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="clipboard-outline" size={21} color={color as string} />
-          ),
-        }}
+        options={
+          session?.role === 'admin'
+            ? { href: null }
+            : {
+                title: 'Attendance',
+                tabBarIcon: ({ color }) => (
+                  <Ionicons name="clipboard-outline" size={21} color={color as string} />
+                ),
+              }
+        }
       />
       <Tabs.Screen
         name="meeting"

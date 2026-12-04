@@ -31,6 +31,7 @@ export function TaskFormModal({
   const [status, setStatus] = useState('pending');
   const [assignedTo, setAssignedTo] = useState<string[]>([]);
   const [employees, setEmployees] = useState<FormOption[]>([]);
+  const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,6 +43,7 @@ export function TaskFormModal({
     setPriority(task?.priority ?? 'medium');
     setStatus(task?.status === 'todo' ? 'pending' : task?.status ?? 'pending');
     setAssignedTo(Array.isArray(task?.assignedTo) ? task.assignedTo : []);
+    setQuery('');
     setError(null);
     loadEmployeeOptions()
       .then(setEmployees)
@@ -72,6 +74,11 @@ export function TaskFormModal({
       setSaving(false);
     }
   };
+
+  const needle = query.trim().toLowerCase();
+  const filteredEmployees = needle
+    ? employees.filter((employee) => employee.label.toLowerCase().includes(needle))
+    : employees;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -106,38 +113,55 @@ export function TaskFormModal({
               <ChipRow label="Status" options={STATUSES} value={[status]} onChange={(v) => setStatus(v[0])} />
 
               <View style={{ gap: 8 }}>
-                <T variant="label">Assignees</T>
+                <T variant="label">
+                  Assignees{assignedTo.length > 0 ? ` · ${assignedTo.length} selected` : ''}
+                </T>
                 {employees.length === 0 ? (
                   <T variant="muted" style={{ fontSize: 12 }}>
                     Loading employees…
                   </T>
                 ) : (
-                  <View style={styles.chips}>
-                    {employees.map((employee) => {
-                      const active = assignedTo.includes(employee.value);
-                      return (
-                        <Pressable
-                          key={employee.value}
-                          onPress={() =>
-                            setAssignedTo((prev) =>
-                              active
-                                ? prev.filter((id) => id !== employee.value)
-                                : [...prev, employee.value]
-                            )
-                          }
-                          style={[styles.chip, active && styles.chipActive]}>
-                          <T
-                            style={{
-                              fontSize: 12,
-                              fontFamily: fonts.medium,
-                              color: active ? colors.brand : colors.muted,
-                            }}>
-                            {employee.label}
-                          </T>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
+                  <>
+                    <Input
+                      value={query}
+                      onChangeText={setQuery}
+                      placeholder="Search people"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    {filteredEmployees.length === 0 ? (
+                      <T variant="muted" style={{ fontSize: 12 }}>
+                        No people match “{query.trim()}”.
+                      </T>
+                    ) : (
+                      <View style={styles.chips}>
+                        {filteredEmployees.map((employee) => {
+                          const active = assignedTo.includes(employee.value);
+                          return (
+                            <Pressable
+                              key={employee.value}
+                              onPress={() =>
+                                setAssignedTo((prev) =>
+                                  active
+                                    ? prev.filter((id) => id !== employee.value)
+                                    : [...prev, employee.value]
+                                )
+                              }
+                              style={[styles.chip, active && styles.chipActive]}>
+                              <T
+                                style={{
+                                  fontSize: 12,
+                                  fontFamily: fonts.medium,
+                                  color: active ? colors.brand : colors.muted,
+                                }}>
+                                {employee.label}
+                              </T>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </>
                 )}
               </View>
             </View>

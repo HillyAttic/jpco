@@ -26,11 +26,15 @@ import type { Task } from '@/lib/types';
 const FILTERS = ['Pending', 'Completed', 'All'] as const;
 type Filter = (typeof FILTERS)[number];
 
+const DATE_FILTERS = ['Any date', 'Today', 'Next 7 days', 'Overdue'] as const;
+type DateFilter = (typeof DATE_FILTERS)[number];
+
 export default function Tasks() {
   const router = useRouter();
   const { isManager } = useAccess();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [filter, setFilter] = useState<Filter>('Pending');
+  const [dateFilter, setDateFilter] = useState<DateFilter>('Any date');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -55,17 +59,35 @@ export default function Tasks() {
     }, [load])
   );
 
+  // Latest due date first.
   const sorted = useMemo(
     () =>
-      [...tasks].sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime()),
+      [...tasks].sort((a, b) => new Date(b.dueDate).getTime() - new Date(a.dueDate).getTime()),
     [tasks]
   );
 
   const visible = useMemo(() => {
-    if (filter === 'All') return sorted;
-    if (filter === 'Completed') return sorted.filter((t) => t.status === 'completed');
-    return sorted.filter((t) => t.status !== 'completed');
-  }, [sorted, filter]);
+    const statusList =
+      filter === 'All'
+        ? sorted
+        : sorted.filter((t) => (filter === 'Completed' ? t.status === 'completed' : t.status !== 'completed'));
+
+    const now = new Date();
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const endOfToday = new Date(now);
+    endOfToday.setHours(23, 59, 59, 999);
+    const inSevenDays = new Date(now);
+    inSevenDays.setDate(now.getDate() + 7);
+
+    return statusList.filter((t) => {
+      const due = new Date(t.dueDate);
+      if (dateFilter === 'Today') return due >= startOfToday && due <= endOfToday;
+      if (dateFilter === 'Next 7 days') return due >= startOfToday && due <= inSevenDays;
+      if (dateFilter === 'Overdue') return due < now && t.status !== 'completed';
+      return true;
+    });
+  }, [sorted, filter, dateFilter]);
 
   const openCount = tasks.filter((t) => t.status !== 'completed').length;
   const doneCount = tasks.length - openCount;
@@ -105,6 +127,11 @@ export default function Tasks() {
       ) : null}
 
       <Segmented options={[...FILTERS]} value={filter} onChange={(value) => setFilter(value as Filter)} />
+      <Segmented
+        options={[...DATE_FILTERS]}
+        value={dateFilter}
+        onChange={(value) => setDateFilter(value as DateFilter)}
+      />
 
       {error ? <T style={{ color: colors.danger, fontSize: 13 }}>{error}</T> : null}
       {loading ? <Loader /> : null}

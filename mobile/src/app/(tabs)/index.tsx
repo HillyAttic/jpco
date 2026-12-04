@@ -3,6 +3,7 @@ import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { AlertsButton } from '@/components/alerts-button';
 import { SidebarButton } from '@/components/sidebar';
 import { Badge, Card, Row, Screen, SectionHeader, StatCard, T } from '@/components/ui';
 import { useSession } from '@/contexts/auth';
@@ -121,20 +122,14 @@ export default function Home() {
     <View style={styles.top}>
       <SidebarButton />
       <View style={{ flex: 1, gap: 2 }}>
-        <T variant="label">
-          {greeting()} · {fmtDate(new Date())}
+        <T variant="label" numberOfLines={1}>
+          {greeting()} · {fmtDate(new Date(), false)}
         </T>
         <T variant="title" numberOfLines={1}>
           {name.split(' ')[0]}
         </T>
       </View>
-      <Pressable
-        onPress={() => router.push('/notifications')}
-        style={styles.iconButton}
-        accessibilityLabel="Alerts">
-        <Ionicons name="notifications-outline" size={21} color={colors.text} />
-        {unread > 0 ? <View style={styles.dot} /> : null}
-      </Pressable>
+      <AlertsButton />
       <Pressable
         onPress={() => router.push('/profile')}
         style={styles.avatar}
@@ -283,25 +278,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 12,
-  },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dot: {
-    position: 'absolute',
-    top: 10,
-    right: 11,
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.danger,
   },
   avatar: {
     width: 40,

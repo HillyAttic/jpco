@@ -6,6 +6,8 @@ export interface Profile {
   email?: string;
   role?: Role;
   department?: string | null;
+  phoneNumber?: string | null;
+  pan?: string | null;
   photoURL?: string | null;
   employeeId?: string;
 }

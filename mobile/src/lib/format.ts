@@ -14,10 +14,10 @@ export function fmtTime(value?: string | Date | null): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function fmtDate(value?: string | Date | null): string {
+export function fmtDate(value?: string | Date | null, withYear = true): string {
   const d = toDate(value);
   if (!d) return '—';
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${withYear ? ` ${d.getFullYear()}` : ''}`;
 }
 
 /** 3725 → "1h 02m" */
