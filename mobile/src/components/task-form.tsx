@@ -1,6 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 
 import { Button, Input, Row, T } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -34,6 +43,16 @@ export function TaskFormModal({
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [keyboardUp, setKeyboardUp] = useState(false);
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardUp(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardUp(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (!visible) return;
@@ -44,6 +63,7 @@ export function TaskFormModal({
     setStatus(task?.status === 'todo' ? 'pending' : task?.status ?? 'pending');
     setAssignedTo(Array.isArray(task?.assignedTo) ? task.assignedTo : []);
     setQuery('');
+    setKeyboardUp(false);
     setError(null);
     loadEmployeeOptions()
       .then(setEmployees)
@@ -82,8 +102,10 @@ export function TaskFormModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[styles.backdrop, keyboardUp && styles.backdropKeyboard]}>
+        <View style={[styles.sheet, keyboardUp && styles.sheetKeyboard]}>
           <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
             <T variant="h2">{task ? 'Edit task' : 'New task'}</T>
             <Pressable onPress={onClose} hitSlop={8}>
@@ -174,7 +196,7 @@ export function TaskFormModal({
             <Button title="Save" loading={saving} onPress={() => void submit()} style={{ flex: 1 }} />
           </Row>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -225,6 +247,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 16,
   },
+  // Keyboard open: use all space above the keyboard instead of a shrunken card.
+  backdropKeyboard: { justifyContent: 'flex-end', paddingBottom: 8 },
   sheet: {
     width: '100%',
     maxHeight: '88%',
@@ -233,6 +257,7 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 14,
   },
+  sheetKeyboard: { flex: 1, maxHeight: '100%' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     paddingHorizontal: 12,

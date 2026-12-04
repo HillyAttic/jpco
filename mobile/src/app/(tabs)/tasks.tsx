@@ -33,6 +33,7 @@ export default function Tasks() {
   const router = useRouter();
   const { isManager } = useAccess();
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<Filter>('Pending');
   const [dateFilter, setDateFilter] = useState<DateFilter>('Any date');
   const [loading, setLoading] = useState(true);
@@ -43,8 +44,12 @@ export default function Tasks() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      const data = await api.get<Task[]>('/api/tasks?limit=200');
+      const [data, nameMap] = await Promise.all([
+        api.get<Task[]>('/api/tasks?limit=200'),
+        api.get<Record<string, string>>('/api/users/names').catch(() => ({})),
+      ]);
       setTasks(Array.isArray(data) ? data : []);
+      setNames(nameMap ?? {});
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load tasks');
     } finally {
@@ -106,6 +111,13 @@ export default function Tasks() {
     }
   };
 
+  const assigneeLabel = (task: Task) => {
+    const ids = Array.isArray(task.assignedTo) ? task.assignedTo : [];
+    if (ids.length === 0) return null;
+    const first = names[ids[0]] || 'Unknown user';
+    return ids.length > 1 ? `${first} +${ids.length - 1}` : first;
+  };
+
   return (
     <Screen
       header={
@@ -147,6 +159,7 @@ export default function Tasks() {
           {visible.map((task, index) => {
             const done = task.status === 'completed';
             const overdue = !done && new Date(task.dueDate) < new Date();
+            const assignee = assigneeLabel(task);
             return (
               <Pressable
                 key={task.id}
@@ -189,6 +202,14 @@ export default function Tasks() {
                       style={[styles.meta, overdue && { color: colors.danger }]}>
                       Due {fmtDate(task.dueDate)}
                     </T>
+                    {assignee ? (
+                      <T
+                        variant="muted"
+                        numberOfLines={1}
+                        style={[styles.meta, { flexShrink: 1 }]}>
+                        To {assignee}
+                      </T>
+                    ) : null}
                     {task.commentCount ? (
                       <Row style={{ gap: 3 }}>
                         <Ionicons name="chatbubble-outline" size={12} color={colors.faint} />

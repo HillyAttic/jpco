@@ -17,6 +17,7 @@ export default function TaskDetail() {
   const [task, setTask] = useState<Task | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [comments, setComments] = useState<TaskComment[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -25,12 +26,14 @@ export default function TaskDetail() {
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const [t, c] = await Promise.all([
+      const [t, c, n] = await Promise.all([
         api.get<Task>(`/api/tasks/${id}`),
         api.get<TaskComment[]>(`/api/tasks/${id}/comments`),
+        api.get<Record<string, string>>('/api/users/names').catch(() => ({})),
       ]);
       setTask(t);
       setComments(Array.isArray(c) ? c : []);
+      setNames(n ?? {});
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load task');
     } finally {
@@ -131,6 +134,23 @@ export default function TaskDetail() {
             <T>{task.description}</T>
           </Card>
         ) : null}
+
+        <Card style={{ gap: 8 }}>
+          <Row style={{ justifyContent: 'space-between', gap: 12 }}>
+            <T variant="muted">Assigned to</T>
+            <T style={{ flex: 1, textAlign: 'right' }}>
+              {task.assignedTo?.length
+                ? task.assignedTo.map((assigneeId) => names[assigneeId] || 'Unknown user').join(', ')
+                : 'No one'}
+            </T>
+          </Row>
+          <Row style={{ justifyContent: 'space-between', gap: 12 }}>
+            <T variant="muted">Assigned by</T>
+            <T style={{ flex: 1, textAlign: 'right' }}>
+              {task.createdBy ? names[task.createdBy] || 'Unknown user' : '—'}
+            </T>
+          </Row>
+        </Card>
 
         {error ? <T style={{ color: colors.danger }}>{error}</T> : null}
 

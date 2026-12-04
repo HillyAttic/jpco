@@ -12,7 +12,8 @@ import {
   View,
 } from 'react-native';
 
-import { Button, Card, Input, Row, Screen, ScreenHeader, Segmented, T } from '@/components/ui';
+import { Button, Card, Empty, Input, Row, Screen, ScreenHeader, Segmented, T } from '@/components/ui';
+import { useAccess } from '@/hooks/use-access';
 import type { FormOption } from '@/lib/access';
 import { api } from '@/lib/api';
 import { fmtTime } from '@/lib/format';
@@ -94,6 +95,21 @@ function onDay(entry: RosterEntry, date: Date) {
   return day === midnight(start);
 }
 
+const entryStart = (entry: RosterEntry) =>
+  new Date(entry.startDate ?? entry.timeStart ?? entry.taskDate ?? '');
+
+function entryWhen(entry: RosterEntry) {
+  if (entry.taskType === 'multi') {
+    return entry.startDate && entry.endDate
+      ? `${shortDate(entry.startDate)} – ${shortDate(entry.endDate)}`
+      : '';
+  }
+  const time =
+    entry.timeStart && entry.timeEnd ? `${fmtTime(entry.timeStart)} – ${fmtTime(entry.timeEnd)}` : '';
+  const detail = entry.taskDetail && !entry.taskDetail.startsWith('OFF:') ? entry.taskDetail : '';
+  return [time, detail].filter(Boolean).join(' · ');
+}
+
 function buildCells(month: number, year: number, entries: RosterEntry[]): Cell[] {
   const first = new Date(year, month - 1, 1);
   const daysInMonth = new Date(year, month, 0).getDate();
@@ -122,6 +138,7 @@ const emptyDraft = (date: Date): Draft => ({
 });
 
 export default function Meeting() {
+  const { uid } = useAccess();
   const today = new Date();
   const [month, setMonth] = useState(today.getMonth() + 1);
   const [year, setYear] = useState(today.getFullYear());
@@ -129,10 +146,12 @@ export default function Meeting() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [view, setView] = useState<'Calendar' | 'List'>('Calendar');
 
   const [employees, setEmployees] = useState<FormOption[]>([]);
   const [clients, setClients] = useState<FormOption[]>([]);
   const [clientQuery, setClientQuery] = useState('');
+  const [clientOpen, setClientOpen] = useState(false);
   const [editing, setEditing] = useState<RosterEntry | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -141,7 +160,10 @@ export default function Meeting() {
   const load = useCallback(async () => {
     try {
       setError(null);
-      const list = await api.get<RosterEntry[]>(`/api/roster?month=${month}&year=${year}`);
+      // Only the signed-in user's roster.
+      const list = await api.get<RosterEntry[]>(
+        `/api/roster?month=${month}&year=${year}${uid ? `&userId=${encodeURIComponent(uid)}` : ''}`
+      );
       setEntries(Array.isArray(list) ? list : []);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load schedule');
@@ -149,7 +171,7 @@ export default function Meeting() {
     } finally {
       setRefreshing(false);
     }
-  }, [month, year]);
+  }, [month, year, uid]);
 
   useFocusEffect(
     useCallback(() => {
@@ -163,6 +185,11 @@ export default function Meeting() {
     for (let i = 0; i < cells.length; i += 7) result.push(cells.slice(i, i + 7));
     return result;
   }, [month, year, entries]);
+
+  const monthEntries = useMemo(
+    () => [...entries].sort((a, b) => entryStart(a).getTime() - entryStart(b).getTime()),
+    [entries]
+  );
 
   const selectedDate = selected ? parseKey(selected) : null;
   const selectedTasks = useMemo(
@@ -192,6 +219,7 @@ export default function Meeting() {
     setEditing(null);
     setDraft(emptyDraft(date));
     setClientQuery('');
+    setClientOpen(false);
     setFormError(null);
     if (employees.length === 0) {
       void loadEmployeeOptions()
@@ -209,6 +237,7 @@ export default function Meeting() {
     setSelected(null);
     setEditing(entry);
     setClientQuery('');
+    setClientOpen(false);
     setFormError(null);
 
     if (entry.taskType === 'single') {
@@ -249,6 +278,7 @@ export default function Meeting() {
   const closeForm = () => {
     setDraft(null);
     setEditing(null);
+    setClientOpen(false);
     setFormError(null);
   };
 
@@ -365,6 +395,12 @@ export default function Meeting() {
         />
       }
       refresh={{ refreshing, onRefresh: () => { setRefreshing(true); void load(); } }}>
+      <Segmented
+        options={['Calendar', 'List']}
+        value={view}
+        onChange={(value) => setView(value as 'Calendar' | 'List')}
+      />
+
       <Card style={styles.calendar}>
         <Row style={styles.monthBar}>
           <Pressable hitSlop={8} onPress={() => shiftMonth(-1)} style={styles.monthButton}>
@@ -383,6 +419,8 @@ export default function Meeting() {
           </Pressable>
         </Row>
 
+        {view === 'Calendar' ? (
+          <>
         <Row style={styles.noGap}>
           {WEEKDAYS.map((day) => (
             <View key={day} style={styles.weekday}>
@@ -441,7 +479,47 @@ export default function Meeting() {
           <Legend color={colors.successSoft} text="Unassigned" />
           <Legend color="#FEF9C3" text="Leave" />
         </Row>
+          </>
+        ) : null}
       </Card>
+
+      {view === 'List' ? (
+        monthEntries.length === 0 ? (
+          <Empty
+            message="No meetings scheduled this month."
+            icon={<Ionicons name="calendar-outline" size={30} color={colors.faint} />}
+          />
+        ) : (
+          <Card style={{ paddingVertical: 2, paddingHorizontal: 0, gap: 0 }}>
+            {monthEntries.map((entry, index) => {
+              const tint = tone(entry);
+              const start = entryStart(entry);
+              const valid = !Number.isNaN(start.getTime());
+              return (
+                <View
+                  key={entry.id ?? index}
+                  style={[styles.listRow, index > 0 && styles.listBorder]}>
+                  <View style={styles.listDate}>
+                    <T style={styles.listDay}>{valid ? start.getDate() : '—'}</T>
+                    <T style={styles.listMonth}>
+                      {valid ? MONTHS[start.getMonth()].slice(0, 3) : ''}
+                    </T>
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <T style={{ fontFamily: fonts.medium }} numberOfLines={2}>
+                      {label(entry)}
+                    </T>
+                    <T variant="muted" numberOfLines={1} style={{ fontSize: 12 }}>
+                      {entryWhen(entry) || '—'}
+                    </T>
+                  </View>
+                  <View style={[styles.listBar, { backgroundColor: tint.fg }]} />
+                </View>
+              );
+            })}
+          </Card>
+        )
+      ) : null}
 
       {error ? (
         <T variant="muted" style={{ color: colors.danger }}>
@@ -623,39 +701,96 @@ export default function Meeting() {
                 <>
                   <View style={{ gap: 8 }}>
                     <T variant="label">Client</T>
-                    {clients.length > 8 ? (
-                      <Input
-                        value={clientQuery}
-                        onChangeText={setClientQuery}
-                        placeholder="Search clients…"
-                      />
-                    ) : null}
-                    <View style={styles.chips}>
-                      {clients.length === 0 ? (
-                        <T variant="muted">Loading clients…</T>
-                      ) : (
-                        visibleClients.map((client) => {
-                          const active = draft?.clientId === client.value;
-                          return (
-                            <Pressable
-                              key={client.value}
-                              onPress={() =>
-                                patchDraft({ clientId: client.value, clientName: client.label })
-                              }
-                              style={[styles.chipOption, active && styles.chipOptionActive]}>
-                              <T
-                                style={{
-                                  fontSize: 12,
-                                  fontFamily: fonts.medium,
-                                  color: active ? colors.brand : colors.muted,
-                                }}>
-                                {client.label}
-                              </T>
-                            </Pressable>
-                          );
-                        })
-                      )}
-                    </View>
+                    {clients.length === 0 ? (
+                      <T variant="muted">Loading clients…</T>
+                    ) : (
+                      <>
+                        <Pressable
+                          onPress={() => setClientOpen((open) => !open)}
+                          style={styles.selectField}>
+                          <T
+                            numberOfLines={1}
+                            style={{
+                              flex: 1,
+                              color: draft?.clientId ? colors.text : colors.muted,
+                            }}>
+                            {draft?.clientId
+                              ? draft.clientName ||
+                                clients.find((c) => c.value === draft.clientId)?.label ||
+                                'Select client'
+                              : 'Select client'}
+                          </T>
+                          <Ionicons
+                            name={clientOpen ? 'chevron-up' : 'chevron-down'}
+                            size={16}
+                            color={colors.muted}
+                          />
+                        </Pressable>
+
+                        {clientOpen ? (
+                          <>
+                            <Input
+                              value={clientQuery}
+                              onChangeText={setClientQuery}
+                              placeholder="Search clients…"
+                              autoFocus
+                              autoCapitalize="none"
+                              autoCorrect={false}
+                            />
+                            <View style={styles.dropdown}>
+                              <ScrollView
+                                keyboardShouldPersistTaps="handled"
+                                nestedScrollEnabled
+                                style={styles.dropdownScroll}
+                                contentContainerStyle={{ paddingVertical: 2 }}>
+                                {visibleClients.length === 0 ? (
+                                  <T variant="muted" style={styles.dropdownEmpty}>
+                                    No clients match “{clientQuery.trim()}”.
+                                  </T>
+                                ) : (
+                                  visibleClients.map((client) => {
+                                    const active = draft?.clientId === client.value;
+                                    return (
+                                      <Pressable
+                                        key={client.value}
+                                        onPress={() => {
+                                          patchDraft({
+                                            clientId: client.value,
+                                            clientName: client.label,
+                                          });
+                                          setClientOpen(false);
+                                          setClientQuery('');
+                                        }}
+                                        style={[
+                                          styles.dropdownItem,
+                                          active && styles.dropdownItemActive,
+                                        ]}>
+                                        <T
+                                          numberOfLines={1}
+                                          style={{
+                                            flex: 1,
+                                            fontFamily: fonts.medium,
+                                            color: active ? colors.brand : colors.text,
+                                          }}>
+                                          {client.label}
+                                        </T>
+                                        {active ? (
+                                          <Ionicons
+                                            name="checkmark"
+                                            size={16}
+                                            color={colors.brand}
+                                          />
+                                        ) : null}
+                                      </Pressable>
+                                    );
+                                  })
+                                )}
+                              </ScrollView>
+                            </View>
+                          </>
+                        ) : null}
+                      </>
+                    )}
                   </View>
                   <Input
                     label="Task detail"
@@ -816,6 +951,24 @@ const styles = StyleSheet.create({
   },
   taskBar: { width: 4, alignSelf: 'stretch', borderRadius: 2 },
   iconButton: { padding: 4 },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  listBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  listDate: {
+    width: 42,
+    alignItems: 'center',
+    borderRadius: 10,
+    backgroundColor: colors.bg,
+    paddingVertical: 5,
+  },
+  listDay: { fontSize: 15, fontFamily: fonts.medium, color: colors.text },
+  listMonth: { fontSize: 9, fontFamily: fonts.medium, color: colors.muted, letterSpacing: 0.5 },
+  listBar: { width: 4, alignSelf: 'stretch', borderRadius: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chipOption: {
     paddingHorizontal: 12,
@@ -826,4 +979,34 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   chipOptionActive: { backgroundColor: colors.brandSoft, borderColor: colors.brandSoft },
+  selectField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  dropdown: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    overflow: 'hidden',
+  },
+  dropdownScroll: { maxHeight: 200 },
+  dropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  dropdownItemActive: { backgroundColor: colors.brandSoft },
+  dropdownEmpty: { fontSize: 12, paddingHorizontal: 14, paddingVertical: 12 },
 });

@@ -39,7 +39,7 @@ function greeting() {
 export default function Home() {
   const router = useRouter();
   const { session } = useSession();
-  const { can } = useAccess();
+  const { can, role } = useAccess();
   const { status, refresh } = useAttendance();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [unread, setUnread] = useState(0);
@@ -125,9 +125,11 @@ export default function Home() {
         <T variant="label" numberOfLines={1}>
           {greeting()} · {fmtDate(new Date(), false)}
         </T>
-        <T variant="title" numberOfLines={1}>
-          {name.split(' ')[0]}
-        </T>
+        {role !== 'admin' ? (
+          <T variant="title" numberOfLines={1}>
+            {name.split(' ')[0]}
+          </T>
+        ) : null}
       </View>
       <AlertsButton />
       <Pressable
