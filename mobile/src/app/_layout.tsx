@@ -124,6 +124,8 @@ export default function RootLayout() {
           <Stack.Screen name="attendance-tray" options={{ headerShown: false }} />
           <Stack.Screen name="attendance-sheet" options={{ headerShown: false }} />
           <Stack.Screen name="reports" options={{ headerShown: false }} />
+          <Stack.Screen name="compliance" options={{ headerShown: false }} />
+          <Stack.Screen name="roster" options={{ headerShown: false }} />
           <Stack.Screen name="kanban" options={{ headerShown: false }} />
           <Stack.Screen name="mis-tracker" options={{ headerShown: false }} />
           <Stack.Screen name="form-builder" options={{ headerShown: false }} />

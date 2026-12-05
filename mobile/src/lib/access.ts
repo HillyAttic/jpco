@@ -519,7 +519,7 @@ export const FEATURES: Record<FeatureKey, FeatureDef> = {
     key: 'compliance',
     title: 'Compliance',
     section: 'main',
-    href: '/feature/compliance',
+    href: '/compliance',
     icon: 'calendar-outline',
     endpoint: () => '/api/recurring-tasks',
     row: (task) => ({
@@ -681,7 +681,7 @@ export const FEATURES: Record<FeatureKey, FeatureDef> = {
     key: 'viewRoster',
     title: 'View Roster',
     section: 'management',
-    href: '/feature/viewRoster',
+    href: '/roster',
     icon: 'calendar-number-outline',
     roles: ['admin', 'manager'],
     endpoint: () => {

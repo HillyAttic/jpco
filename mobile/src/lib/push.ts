@@ -1,13 +1,16 @@
-import Constants from 'expo-constants';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
 
 import { api } from './api';
 
-/** Expo Go doesn't expose the notifications native module on Android (SDK 53+). */
+/**
+ * Expo Go doesn't expose the notifications native module on Android (SDK 53+).
+ * Only executionEnvironment identifies Expo Go: `expoGoConfig` is non-null in
+ * standalone builds too (it returns the embedded manifest), which used to skip
+ * registration in every release APK.
+ */
 export const isExpoGo =
-  Constants.executionEnvironment === 'storeClient' ||
-  Constants.appOwnership === 'expo' ||
-  (Constants as any).expoGoConfig != null;
+  Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 let registered = false;
 

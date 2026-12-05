@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
 import { Pressable } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SidebarProvider } from '@/components/sidebar';
 import { useSession } from '@/contexts/auth';
@@ -8,6 +9,7 @@ import { colors, fonts } from '@/lib/theme';
 
 export default function TabsLayout() {
   const { session } = useSession();
+  const insets = useSafeAreaInsets();
   const canApprove = session?.role === 'admin' || session?.role === 'manager';
 
   return (
@@ -26,9 +28,9 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: '#fff',
           borderTopColor: colors.border,
-          height: 64,
+          height: 64 + insets.bottom,
           paddingHorizontal: 6,
-          paddingBottom: 4,
+          paddingBottom: insets.bottom + 4,
           shadowColor: '#101828',
           shadowOpacity: 0.04,
           shadowRadius: 10,
