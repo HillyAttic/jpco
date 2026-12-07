@@ -1,4 +1,4 @@
-import { findClockAlerts, type ClockEvent } from '@/lib/clock-alerts';
+import { findClockAlerts, findClockSessions, type ClockEvent } from '@/lib/clock-alerts';
 
 function event(overrides: Partial<ClockEvent>): ClockEvent {
   return {
@@ -14,24 +14,24 @@ function event(overrides: Partial<ClockEvent>): ClockEvent {
 
 it('flags an account that clocks in and out from different devices', () => {
   const alerts = findClockAlerts([
-    event({ type: 'clock_in', deviceId: 'dev-a', timestamp: '2026-01-15T09:00:00.000Z' }),
-    event({ type: 'clock_out', deviceId: 'dev-b', timestamp: '2026-01-15T18:00:00.000Z' }),
+    event({ type: 'clock_in', deviceId: 'dev-a', name: 'One Person', timestamp: '2026-01-15T09:00:00.000Z' }),
+    event({ type: 'clock_out', deviceId: 'dev-b', name: 'One Person', timestamp: '2026-01-15T18:00:00.000Z' }),
   ]);
 
   expect(alerts).toHaveLength(1);
-  expect(alerts[0]).toMatchObject({ severity: 'high', accounts: ['one@example.com'], date: '2026-01-15' });
+  expect(alerts[0]).toMatchObject({ severity: 'high', accounts: ['One Person'], date: '2026-01-15' });
   expect(alerts[0].detail).toMatch(/different devices/);
 });
 
-it('flags one device clocking in/out for several accounts', () => {
+it('flags one device clocking in/out for several accounts, by name', () => {
   const alerts = findClockAlerts([
-    event({ uid: 'u1', email: 'one@example.com', deviceId: 'dev-a' }),
-    event({ uid: 'u2', email: 'two@example.com', deviceId: 'dev-a' }),
+    event({ uid: 'u1', email: 'one@example.com', name: 'One Person', deviceId: 'dev-a' }),
+    event({ uid: 'u2', email: 'two@example.com', name: 'Two Person', deviceId: 'dev-a' }),
   ]);
 
   expect(alerts).toHaveLength(1);
   expect(alerts[0].severity).toBe('high');
-  expect(alerts[0].accounts).toEqual(['one@example.com', 'two@example.com']);
+  expect(alerts[0].accounts).toEqual(['One Person', 'Two Person']);
   expect(alerts[0].detail).toMatch(/2 accounts/);
 });
 
@@ -50,4 +50,29 @@ it('falls back to the user-agent for events recorded before device ids existed',
 
   expect(alerts).toHaveLength(1);
   expect(alerts[0].detail).toMatch(/different devices/);
+});
+
+const WINDOWS_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+it('builds one date-wise session per account with the device used at each end', () => {
+  const sessions = findClockSessions([
+    event({ type: 'clock_in', name: 'One Person', deviceId: 'dev-a', timestamp: '2026-01-15T09:00:00.000Z' }),
+    event({ type: 'clock_out', name: 'One Person', deviceId: 'dev-b', userAgent: WINDOWS_UA, timestamp: '2026-01-15T18:00:00.000Z' }),
+  ]);
+
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0]).toMatchObject({ account: 'One Person', date: '2026-01-15', mismatch: true });
+  expect(sessions[0].clockIn?.device).toContain('Android');
+  expect(sessions[0].clockOut?.device).toContain('Windows');
+});
+
+it('marks same-device sessions and leaves an incomplete session when there is no clock-out', () => {
+  const sessions = findClockSessions([
+    event({ type: 'clock_in', deviceId: 'dev-a', timestamp: '2026-01-15T09:00:00.000Z' }),
+    event({ type: 'clock_out', deviceId: 'dev-a', timestamp: '2026-01-15T18:00:00.000Z' }),
+    event({ uid: 'u2', email: 'two@example.com', type: 'clock_in', deviceId: 'dev-c', timestamp: '2026-01-16T09:00:00.000Z' }),
+  ]);
+
+  expect(sessions.find((s) => s.uid === 'u1')!.mismatch).toBe(false);
+  expect(sessions.find((s) => s.uid === 'u2')!.clockOut).toBeNull();
 });

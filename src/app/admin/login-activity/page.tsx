@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { deviceLabel } from '@/lib/device-label';
-import { findClockAlerts } from '@/lib/clock-alerts';
+import { findClockAlerts, findClockSessions, type ClockMark } from '@/lib/clock-alerts';
 
 type EventRow = {
   id: string;
@@ -117,6 +117,19 @@ function mergeAccounts(summaries: UserSummary[], accounts: AccountRow[]): UserSu
   );
 }
 
+function ClockMarkCell({ mark }: { mark: ClockMark | null }) {
+  if (!mark) return <span className="text-gray-400 dark:text-gray-500">—</span>;
+  return (
+    <div>
+      <div>{new Date(mark.time).toLocaleTimeString()}</div>
+      <div className="text-xs text-gray-500 dark:text-gray-400">
+        {mark.device}
+        {mark.deviceId && <span className="text-gray-400 dark:text-gray-500"> · #{mark.deviceId.slice(0, 8)}</span>}
+      </div>
+    </div>
+  );
+}
+
 export default function LoginActivityPage() {
   const [events, setEvents] = useState<EventRow[]>([]);
   const [accounts, setAccounts] = useState<AccountRow[]>([]);
@@ -160,6 +173,12 @@ export default function LoginActivityPage() {
 
   const users = mergeAccounts(summarize(events), accounts);
   const clockAlerts = findClockAlerts(events);
+  const clockSessions = findClockSessions(events);
+  const visibleSessions = clockSessions.filter(
+    (s) =>
+      (uidFilter === 'all' || s.uid === uidFilter) &&
+      (!email || s.email.toLowerCase().includes(email.toLowerCase()) || s.account.toLowerCase().includes(email.toLowerCase()))
+  );
   const visible = events.filter((e) => (uidFilter === 'all' || e.uid === uidFilter) && (!email || (e.email || '').toLowerCase().includes(email.toLowerCase())));
   const flaggedCount = users.filter((u) => u.flagged).length;
 
@@ -269,6 +288,53 @@ export default function LoginActivityPage() {
                         }`}>
                           {a.severity}
                         </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">Clock in / out by device</h2>
+          <div className={`${cardClass} p-0 overflow-x-auto mb-6`}>
+            {visibleSessions.length === 0 ? (
+              <p className="p-8 text-center text-gray-500 dark:text-gray-400">No clock in/out events in this range.</p>
+            ) : (
+              <table className="w-full text-sm text-left text-gray-700 dark:text-gray-200">
+                <thead className="text-xs uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
+                  <tr>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Account</th>
+                    <th className="px-4 py-3">Clock in</th>
+                    <th className="px-4 py-3">Clock out</th>
+                    <th className="px-4 py-3">Device match</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleSessions.map((s) => (
+                    <tr key={`${s.uid}-${s.date}`} className="border-b border-gray-200 dark:border-gray-700">
+                      <td className="px-4 py-3 whitespace-nowrap">{s.date}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium">{s.account}</div>
+                        {s.email && s.email !== s.account && (
+                          <div className="text-xs text-gray-500 dark:text-gray-400">{s.email}</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3"><ClockMarkCell mark={s.clockIn} /></td>
+                      <td className="px-4 py-3"><ClockMarkCell mark={s.clockOut} /></td>
+                      <td className="px-4 py-3">
+                        {s.mismatch ? (
+                          <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300">
+                            Different devices
+                          </span>
+                        ) : s.clockIn && s.clockOut ? (
+                          <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">
+                            Same device
+                          </span>
+                        ) : (
+                          <span className="text-gray-400 dark:text-gray-500">Incomplete</span>
+                        )}
                       </td>
                     </tr>
                   ))}

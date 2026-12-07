@@ -49,10 +49,11 @@ export async function POST(request: NextRequest) {
 
     const response = NextResponse.json(record, { status: 201 });
     // This device is now the only one allowed to clock the account out today.
+    const secure = request.headers.get('x-forwarded-proto') === 'https' || request.nextUrl.protocol === 'https:';
     response.cookies.set(DEVICE_COOKIE, createDeviceToken(authResult.user.uid, body.deviceId), {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      secure,
       path: '/',
       maxAge: 2 * 86400,
     });

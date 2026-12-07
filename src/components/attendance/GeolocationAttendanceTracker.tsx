@@ -502,7 +502,7 @@ export function GeolocationAttendanceTracker() {
       } else if (err.message && err.message.includes('MIS form')) {
         setError('⚠️ Please submit today\'s MIS form before clocking out. You can find the form on your dashboard.');
       } else {
-        setError(err.message || 'Failed to clock out');
+        setError(errorData.message || err.message || 'Failed to clock out');
       }
     } finally {
       setLoading(false);
