@@ -31,6 +31,23 @@ import { roleManagementService } from '@/services/role-management.service';
 
 const EnhancedAuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** Fire-and-forget audit event; must never affect the sign-in / sign-out flow. */
+const reportActivity = async (event: Record<string, unknown>) => {
+  try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = await auth.currentUser?.getIdToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    await fetch('/api/auth/activity', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(event),
+      keepalive: true,
+    });
+  } catch {
+    // ignore
+  }
+};
+
 export const useEnhancedAuth = (): AuthContextType => {
   const context = useContext(EnhancedAuthContext);
   if (!context) {
@@ -165,6 +182,7 @@ export const EnhancedAuthProvider: React.FC<EnhancedAuthProviderProps> = ({ chil
       };
     } catch (error) {
       const authError = error as AuthError;
+      void reportActivity({ type: 'login_failed', email, errorCode: authError.code });
       let errorMessage = 'An error occurred during sign in';
       
       switch (authError.code) {
@@ -254,6 +272,7 @@ export const EnhancedAuthProvider: React.FC<EnhancedAuthProviderProps> = ({ chil
    */
   const signOut = async (): Promise<void> => {
     try {
+      await reportActivity({ type: 'logout' });
       await firebaseSignOut(auth);
       // Immediately clear state
       setUser(null);

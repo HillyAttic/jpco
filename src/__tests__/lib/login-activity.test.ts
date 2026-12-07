@@ -1,0 +1,86 @@
+/**
+ * @jest-environment node
+ *
+ * Checks the login audit trail in verifyAuthToken: which requests write a row to `login_activity`.
+ */
+
+jest.mock('@/lib/firebase-admin', () => {
+  const mocks = { verifyIdToken: jest.fn(), profileGet: jest.fn(), add: jest.fn() };
+  return {
+    __esModule: true,
+    __mocks: mocks,
+    default: { auth: () => ({ verifyIdToken: mocks.verifyIdToken }) },
+    adminDb: {
+      collection: () => ({
+        add: (...args: any[]) => mocks.add(...args),
+        doc: () => ({ get: mocks.profileGet }),
+      }),
+    },
+  };
+});
+
+import { NextRequest } from 'next/server';
+import { verifyAuthToken } from '@/lib/server-auth';
+
+const { __mocks } = jest.requireMock('@/lib/firebase-admin') as any;
+const { verifyIdToken, profileGet, add } = __mocks;
+
+const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile';
+const LAPTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120';
+
+function call(path: string, ip: string, userAgent: string, authTime = 1000) {
+  verifyIdToken.mockResolvedValue({ uid: `u${n}`, email: 'e@example.com', auth_time: authTime });
+  const request = new NextRequest(`http://localhost${path}`, {
+    headers: { authorization: 'Bearer t', 'x-forwarded-for': `${ip}, 10.0.0.1`, 'user-agent': userAgent },
+  });
+  return verifyAuthToken(request);
+}
+
+let n = 0;
+beforeEach(() => {
+  jest.clearAllMocks();
+  // Fresh account per test: the device memory in server-auth outlives a test
+  verifyIdToken.mockResolvedValue({ uid: `u${++n}`, email: 'e@example.com', auth_time: 1000 });
+  profileGet.mockResolvedValue({ exists: true, data: () => ({ role: 'employee' }) });
+  add.mockResolvedValue({});
+});
+
+it('logs the first request from a device as a login', async () => {
+  await call('/api/tasks', '1.1.1.1', PHONE);
+  expect(add).toHaveBeenCalledTimes(1);
+  expect(add.mock.calls[0][0]).toMatchObject({ type: 'login', uid: 'u1', email: 'e@example.com', ip: '1.1.1.1', userAgent: PHONE });
+});
+
+it('logs a second device for the same account as another login', async () => {
+  await call('/api/tasks', '1.1.1.1', PHONE);
+  await call('/api/tasks', '2.2.2.2', LAPTOP);
+  expect(add).toHaveBeenCalledTimes(2);
+  expect(add.mock.calls[1][0]).toMatchObject({ type: 'login', userAgent: LAPTOP });
+});
+
+it('logs a new sign-in on a known device, and an IP change', async () => {
+  await call('/api/tasks', '1.1.1.1', PHONE);
+  await call('/api/tasks', '1.1.1.1', PHONE); // same session, same IP: silent
+  await call('/api/tasks', '1.1.1.1', PHONE, 2000);
+  await call('/api/tasks', '1.1.1.1', PHONE, 8000);
+  await call('/api/tasks', '3.3.3.3', PHONE, 8000);
+  const types = add.mock.calls.map((c: any[]) => c[0].type);
+  expect(types).toEqual(['login', 'login', 'login', 'ip_change']);
+});
+
+it('always logs clock in / clock out so the device is on record', async () => {
+  await call('/api/attendance/clock-in', '1.1.1.1', PHONE);
+  await call('/api/attendance/clock-out', '1.1.1.1', PHONE);
+  expect(add.mock.calls.map((c: any[]) => [c[0].type, c[0].path])).toEqual([
+    ['login', '/api/attendance/clock-in'],
+    ['activity', '/api/attendance/clock-out'],
+  ]);
+});
+
+it('still authenticates when the audit write fails', async () => {
+  add.mockRejectedValue(new Error('firestore down'));
+  const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const result = await call('/api/tasks', '1.1.1.1', PHONE);
+  expect(result.success).toBe(true);
+  spy.mockRestore();
+});

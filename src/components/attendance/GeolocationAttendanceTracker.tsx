@@ -361,6 +361,7 @@ export function GeolocationAttendanceTracker() {
         await loadStatus();
       } else {
         // Successfully clocked in, wait a bit for Firestore to propagate, then refresh
+        void apiPost('/api/auth/activity', { type: 'clock_in' }).catch(() => {});
         console.log('Clock in successful, waiting for Firestore propagation...');
         await new Promise(resolve => setTimeout(resolve, 500)); // Wait 500ms for Firestore
         console.log('Refreshing status after clock in...');
@@ -446,6 +447,8 @@ export function GeolocationAttendanceTracker() {
         timestamp: new Date(),
         location: locationData
       });
+
+      void apiPost('/api/auth/activity', { type: 'clock_out' }).catch(() => {});
       
       // Refresh status to ensure UI is in sync with backend
       await loadStatus();

@@ -1,0 +1,310 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { toast } from 'react-toastify';
+import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+import { deviceLabel } from '@/lib/device-label';
+
+type EventRow = {
+  id: string;
+  type: 'login' | 'ip_change' | 'activity' | 'logout' | 'login_failed' | 'clock_in' | 'clock_out';
+  uid: string | null;
+  email: string | null;
+  role?: string;
+  ip: string | null;
+  userAgent: string | null;
+  path?: string;
+  errorCode?: string;
+  timestamp: string | null;
+};
+
+type UserSummary = {
+  key: string;
+  uid: string;
+  email: string;
+  role: string;
+  logins: number;
+  failedLogins: number;
+  devices: string[];
+  ips: string[];
+  lastSeen: string;
+  flagged: boolean;
+  recorded: boolean;
+};
+
+/** Account from Firebase Auth: every sign-in updates lastSignInTime, PWA included. */
+type AccountRow = {
+  uid: string;
+  email: string;
+  role: string;
+  lastSignIn: string;
+};
+
+const TYPE_LABEL: Record<EventRow['type'], string> = {
+  login: 'Login',
+  ip_change: 'IP changed',
+  activity: 'Activity',
+  logout: 'Logout',
+  login_failed: 'Failed login',
+  clock_in: 'Clock in',
+  clock_out: 'Clock out',
+};
+
+const TYPE_CLASS: Record<EventRow['type'], string> = {
+  login: 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300',
+  ip_change: 'bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300',
+  activity: 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300',
+  logout: 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300',
+  login_failed: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300',
+  clock_in: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300',
+  clock_out: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900 dark:text-cyan-300',
+};
+
+const inputClass = 'px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white';
+const cardClass = 'bg-white dark:bg-gray-800 p-4 rounded-lg shadow';
+
+function toDateInput(d: Date) {
+  return d.toISOString().slice(0, 10);
+}
+
+function summarize(events: EventRow[]): UserSummary[] {
+  const users = new Map<string, UserSummary>();
+  for (const e of events) {
+    if (!e.uid) continue;
+    let u = users.get(e.uid);
+    if (!u) {
+      u = { key: e.uid, uid: e.uid, email: e.email || e.uid, role: e.role || '', logins: 0, failedLogins: 0, devices: [], ips: [], lastSeen: '', flagged: false, recorded: true };
+      users.set(e.uid, u);
+    }
+    if (e.type === 'login') u.logins++;
+    if (e.userAgent && !u.devices.includes(e.userAgent)) u.devices.push(e.userAgent);
+    if (e.ip && !u.ips.includes(e.ip)) u.ips.push(e.ip);
+    if (e.timestamp && e.timestamp > u.lastSeen) u.lastSeen = e.timestamp;
+  }
+  // Failed logins carry no uid, so attach them by email
+  for (const e of events) {
+    if (e.type !== 'login_failed' || !e.email) continue;
+    const u = [...users.values()].find((x) => x.email.toLowerCase() === e.email!.toLowerCase());
+    if (u) u.failedLogins++;
+  }
+  for (const u of users.values()) u.flagged = u.devices.length > 1 || u.ips.length > 1;
+  return [...users.values()];
+}
+
+/** Add accounts known only to Firebase Auth (no audit row yet), then sort. */
+function mergeAccounts(summaries: UserSummary[], accounts: AccountRow[]): UserSummary[] {
+  const byUid = new Map(summaries.map((u) => [u.uid, u]));
+  for (const a of accounts) {
+    const u = byUid.get(a.uid);
+    if (u) {
+      if (!u.role) u.role = a.role;
+      if (a.lastSignIn > u.lastSeen) u.lastSeen = a.lastSignIn;
+    } else {
+      byUid.set(a.uid, {
+        key: a.uid, uid: a.uid, email: a.email, role: a.role, logins: 0, failedLogins: 0,
+        devices: [], ips: [], lastSeen: a.lastSignIn, flagged: false, recorded: false,
+      });
+    }
+  }
+  return [...byUid.values()].sort(
+    (a, b) => Number(b.flagged) - Number(a.flagged) || b.lastSeen.localeCompare(a.lastSeen)
+  );
+}
+
+export default function LoginActivityPage() {
+  const [events, setEvents] = useState<EventRow[]>([]);
+  const [accounts, setAccounts] = useState<AccountRow[]>([]);
+  const [truncated, setTruncated] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [email, setEmail] = useState('');
+  const [uidFilter, setUidFilter] = useState('all');
+
+  const load = async (f = from, t = to) => {
+    const params = new URLSearchParams();
+    if (f) params.set('startDate', f);
+    if (t) params.set('endDate', t);
+    try {
+      setLoading(true);
+      const { authenticatedFetch } = await import('@/lib/api-client');
+      const response = await authenticatedFetch(`/api/admin/login-activity?${params}`);
+      if (!response.ok) throw new Error(`API error (${response.status})`);
+      const data = await response.json();
+      setEvents(data.events || []);
+      setAccounts(data.accounts || []);
+      setTruncated(!!data.truncated);
+    } catch (error) {
+      console.error('Error loading login activity:', error);
+      toast.error('Failed to load login activity');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const last30 = () => [toDateInput(new Date(Date.now() - 30 * 86400000)), toDateInput(new Date())] as const;
+
+  useEffect(() => {
+    const [f, t] = last30();
+    setFrom(f);
+    setTo(t);
+    load(f, t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const users = mergeAccounts(summarize(events), accounts);
+  const visible = events.filter((e) => (uidFilter === 'all' || e.uid === uidFilter) && (!email || (e.email || '').toLowerCase().includes(email.toLowerCase())));
+  const flaggedCount = users.filter((u) => u.flagged).length;
+
+  return (
+    <div className="p-3 sm:p-6 max-w-7xl mx-auto">
+      <div className="mb-4 sm:mb-6">
+        <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Login Activity</h1>
+        <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400">
+          Every account login per device and IP, including failed attempts and clock in/out. An account used from more than one device or IP is flagged.
+        </p>
+      </div>
+
+      <div className={`${cardClass} mb-4 sm:mb-6`}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} aria-label="From date" />
+          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputClass} aria-label="To date" />
+          <select value={uidFilter} onChange={(e) => setUidFilter(e.target.value)} className={inputClass} aria-label="Account">
+            <option value="all">All accounts</option>
+            {users.map((u) => (
+              <option key={u.uid} value={u.uid}>
+                {u.email}
+                {u.flagged ? ' ⚠' : ''}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => { const [f, t] = last30(); setEmail(''); setUidFilter('all'); setFrom(f); setTo(t); load(f, t); }}
+            className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
+          >
+            Last 30 days
+          </button>
+        </div>
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+            <input
+              type="search"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Filter by email..."
+              className={`w-full pl-10 ${inputClass}`}
+            />
+          </div>
+          <button onClick={() => load()} className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
+            Apply
+          </button>
+        </div>
+      </div>
+
+      {truncated && (
+        <p className="mb-4 text-sm text-orange-700 dark:text-orange-300">
+          More than 1000 events in this range — only the newest 1000 are shown. Narrow the date range for complete counts.
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-4 sm:mb-6">
+        <div className={cardClass}>
+          <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{users.length}</div>
+          <div className="text-sm text-gray-600 dark:text-gray-400">Active accounts</div>
+        </div>
+        <div className={cardClass}>
+          <div className="text-2xl font-bold text-red-600 dark:text-red-400">{flaggedCount}</div>
+          <div className="text-sm text-gray-600 dark:text-gray-400">Flagged (multiple devices / IPs)</div>
+        </div>
+        <div className={cardClass}>
+          <div className="text-2xl font-bold text-orange-600 dark:text-orange-400">{events.filter((e) => e.type === 'login_failed').length}</div>
+          <div className="text-sm text-gray-600 dark:text-gray-400">Failed login attempts</div>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className={`${cardClass} p-12 text-center`}>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600 dark:text-gray-400">Loading login activity...</p>
+        </div>
+      ) : (
+        <>
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">Accounts</h2>
+          <div className={`${cardClass} p-0 overflow-x-auto mb-6`}>
+            <table className="w-full text-sm text-left text-gray-700 dark:text-gray-200">
+              <thead className="text-xs uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th className="px-4 py-3">Account</th>
+                  <th className="px-4 py-3">Role</th>
+                  <th className="px-4 py-3">Logins (recorded)</th>
+                  <th className="px-4 py-3">Devices</th>
+                  <th className="px-4 py-3">IP addresses</th>
+                  <th className="px-4 py-3">Last seen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users
+                  .filter((u) => uidFilter === 'all' || u.uid === uidFilter)
+                  .map((u) => (
+                    <tr
+                      key={u.uid}
+                      onClick={() => setUidFilter(u.uid)}
+                      className={`border-b border-gray-200 dark:border-gray-700 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 ${
+                        uidFilter === u.uid ? 'bg-blue-50 dark:bg-blue-900/30' : ''
+                      }`}
+                    >
+                      <td className="px-4 py-3 font-medium">
+                        {u.email}
+                        {u.flagged && <span className="ml-2 text-orange-600 dark:text-orange-300">⚠ Multiple devices/IPs</span>}
+                      </td>
+                      <td className="px-4 py-3">{u.role}</td>
+                      <td className="px-4 py-3">
+                        {u.recorded ? u.logins : '—'}
+                        {u.failedLogins > 0 && <span className="ml-1 text-red-600 dark:text-red-400">({u.failedLogins} failed)</span>}
+                      </td>
+                      <td className="px-4 py-3">{u.devices.map(deviceLabel).join(', ') || '—'}</td>
+                      <td className="px-4 py-3">{u.ips.join(', ') || '—'}</td>
+                      <td className="px-4 py-3">{u.lastSeen ? new Date(u.lastSeen).toLocaleString() : '—'}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+            {users.length === 0 && <p className="p-8 text-center text-gray-500 dark:text-gray-400">No login activity in this range.</p>}
+          </div>
+
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">Events</h2>
+          <div className={`${cardClass} p-0 overflow-x-auto`}>
+            <table className="w-full text-sm text-left text-gray-700 dark:text-gray-200">
+              <thead className="text-xs uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
+                <tr>
+                  <th className="px-4 py-3">Time</th>
+                  <th className="px-4 py-3">Event</th>
+                  <th className="px-4 py-3">Account</th>
+                  <th className="px-4 py-3">Device</th>
+                  <th className="px-4 py-3">IP</th>
+                  <th className="px-4 py-3">Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((e) => (
+                  <tr key={e.id} className="border-b border-gray-200 dark:border-gray-700">
+                    <td className="px-4 py-3 whitespace-nowrap">{e.timestamp ? new Date(e.timestamp).toLocaleString() : '—'}</td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${TYPE_CLASS[e.type]}`}>{TYPE_LABEL[e.type]}</span>
+                    </td>
+                    <td className="px-4 py-3">{e.email || '—'}</td>
+                    <td className="px-4 py-3" title={e.userAgent || undefined}>{deviceLabel(e.userAgent)}</td>
+                    <td className="px-4 py-3">{e.ip || '—'}</td>
+                    <td className="px-4 py-3">{e.type === 'login_failed' ? e.errorCode : e.path}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {visible.length === 0 && <p className="p-8 text-center text-gray-500 dark:text-gray-400">No events to show.</p>}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

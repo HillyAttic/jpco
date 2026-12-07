@@ -198,6 +198,13 @@ export const NAV_DATA = [
         requiresRole: ['admin'], // Only admins can manage credentials
       },
       {
+        title: "Login Activity",
+        url: "/admin/login-activity",
+        icon: Icons.Authentication,
+        items: [],
+        requiresRole: ['admin'], // Only admins can audit logins
+      },
+      {
         title: "Client Access",
         url: "/admin/client-access",
         icon: Icons.ClientsIcon,

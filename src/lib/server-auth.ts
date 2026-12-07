@@ -30,6 +30,67 @@ export function invalidateProfileCache(uid: string): void {
   USER_PROFILE_CACHE.delete(uid);
 }
 
+// Per-device memory of who was seen on this server instance: key = uid|userAgent
+const seenDevices = new Map<string, { ts: number; ip: string | null; authTime: number }>();
+const ACTIVITY_TTL = 10 * 60 * 1000;
+
+/** IP + user agent of the caller, taken from request headers. */
+export function requestMeta(request: NextRequest) {
+  return {
+    ip: request.headers.get('x-forwarded-for')?.split(',')[0].trim().slice(0, 64) || null,
+    userAgent: request.headers.get('user-agent')?.slice(0, 300) || null,
+  };
+}
+
+/**
+ * Audit trail of which account was used from which device / IP.
+ * Runs on every verified request; a row is written only on a new login session,
+ * a device not seen before, an IP change, or once per ACTIVITY_TTL per device.
+ * ponytail: state is in-memory, so each server instance logs a device once more
+ * and IP flips inside the TTL are missed — move to a Firestore/Redis map if needed.
+ */
+export async function logActivity(
+  request: NextRequest,
+  uid: string,
+  email: string | null,
+  role: UserRole,
+  authTime: number
+) {
+  try {
+    const meta = requestMeta(request);
+    const key = `${uid}|${meta.userAgent}`;
+    const prev = seenDevices.get(key);
+    const now = Date.now();
+
+    let type: 'login' | 'ip_change' | 'activity' | null = null;
+    if (!prev || prev.authTime !== authTime) type = 'login';
+    else if (prev.ip !== meta.ip) type = 'ip_change';
+    // Attendance calls are always logged: they prove which device / IP clocked the account in
+    else if (now - prev.ts > ACTIVITY_TTL || request.nextUrl.pathname.startsWith('/api/attendance/clock')) type = 'activity';
+    if (!type) return;
+
+    seenDevices.set(key, { ts: now, ip: meta.ip, authTime });
+    if (seenDevices.size > 10000) {
+      for (const [k, v] of seenDevices) if (now - v.ts > ACTIVITY_TTL) seenDevices.delete(k);
+    }
+    const { adminDb } = await import('@/lib/firebase-admin');
+    await adminDb.collection('login_activity').add({
+      uid,
+      email,
+      role,
+      type,
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+      path: request.nextUrl.pathname,
+      authTime,
+      timestamp: new Date(),
+    });
+  } catch (error) {
+    // Auditing must never break the request it audits
+    console.error('login activity log failed:', error);
+  }
+}
+
 export interface AuthenticatedRequest extends NextRequest {
   user?: {
     uid: string;
@@ -99,6 +160,8 @@ export async function verifyAuthToken(request: NextRequest): Promise<{
     }
 
     const role = (decodedToken.role as UserRole) || userData?.role || 'employee';
+
+    await logActivity(request, decodedToken.uid, decodedToken.email || null, role, decodedToken.auth_time || 0);
 
     // Build custom claims
     const claims: CustomClaims = {
