@@ -134,6 +134,15 @@ export const attendanceAdminService = {
     },
 
     /**
+     * Get a single attendance record by id
+     */
+    async getRecord(recordId: string) {
+        const doc = await adminDb.collection(COLLECTION).doc(recordId).get();
+        if (!doc.exists) return null;
+        return convertTimestamps(doc.data()!, doc.id);
+    },
+
+    /**
      * Get current attendance status for an employee
      */
     async getCurrentStatus(employeeId: string) {
@@ -194,6 +203,7 @@ export const attendanceAdminService = {
         timestamp: Date;
         location?: any;
         notes?: string;
+        deviceId?: string | null;
     }) {
         const alreadyClockedIn = await this.hasClockedInToday(data.employeeId);
         if (alreadyClockedIn) return null;
@@ -213,6 +223,7 @@ export const attendanceAdminService = {
             regularHours: 0,
             overtimeHours: 0,
             status: 'active',
+            deviceId: data.deviceId || null,
             location: validatedLocation ? { clockIn: validatedLocation } : null,
             notes: data.notes ? { clockIn: data.notes } : null,
             createdAt: now,
@@ -229,7 +240,7 @@ export const attendanceAdminService = {
      */
     async clockOut(
         recordId: string,
-        data: { timestamp: Date; location?: any; notes?: string }
+        data: { timestamp: Date; location?: any; notes?: string; deviceId?: string | null }
     ) {
         const docRef = adminDb.collection(COLLECTION).doc(recordId);
         const doc = await docRef.get();
@@ -253,6 +264,11 @@ export const attendanceAdminService = {
             status: 'completed',
             updatedAt: Timestamp.now(),
         };
+
+        if (!record.deviceId && data.deviceId) {
+            // Records created before device binding existed: bind on clock-out (one-day migration)
+            updates.deviceId = data.deviceId;
+        }
 
         if (validatedLocation) {
             updates.location = {

@@ -48,12 +48,12 @@ export async function POST(request: NextRequest) {
     if (!authResult.success || !authResult.user) return ErrorResponses.unauthorized();
 
     event = {
+      ...meta,
       type: body.type,
       uid: authResult.user.uid,
       email: authResult.user.email,
       role: authResult.user.claims.role,
-      deviceId: typeof body.deviceId === 'string' ? body.deviceId.slice(0, 64) : null,
-      ...meta,
+      deviceId: meta.deviceId || (typeof body.deviceId === 'string' ? body.deviceId.slice(0, 64) : null),
       timestamp: new Date(),
     };
   } else {

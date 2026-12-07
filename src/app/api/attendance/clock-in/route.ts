@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { attendanceAdminService } from '@/services/attendance-admin.service';
 import { clockInDataSchema } from '@/lib/attendance-validation';
 import { ErrorResponses } from '@/lib/api-error-handler';
+import { createDeviceToken, DEVICE_COOKIE, isDeviceId } from '@/lib/device-binding';
 
 export async function POST(request: NextRequest) {
   try {
@@ -19,8 +20,15 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
 
+    if (!isDeviceId(body.deviceId)) {
+      return ErrorResponses.badRequest('A valid deviceId is required');
+    }
+    if (body.employeeId && body.employeeId !== authResult.user.uid) {
+      return ErrorResponses.forbidden('You can only clock in yourself');
+    }
+
     const validatedData = clockInDataSchema.parse({
-      employeeId: body.employeeId || authResult.user.uid,
+      employeeId: authResult.user.uid,
       timestamp: new Date(body.timestamp || Date.now()),
       location: body.location,
       notes: body.notes,
@@ -29,6 +37,7 @@ export async function POST(request: NextRequest) {
     const record = await attendanceAdminService.clockIn({
       ...validatedData,
       employeeName: body.employeeName || authResult.user.email || '',
+      deviceId: body.deviceId,
     });
 
     if (!record) {
@@ -38,7 +47,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json(record, { status: 201 });
+    const response = NextResponse.json(record, { status: 201 });
+    // This device is now the only one allowed to clock the account out today.
+    response.cookies.set(DEVICE_COOKIE, createDeviceToken(authResult.user.uid, body.deviceId), {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 2 * 86400,
+    });
+    return response;
   } catch (error: any) {
     console.error('Clock in error:', error);
 

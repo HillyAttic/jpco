@@ -238,21 +238,14 @@ service cloud.firestore {
     match /attendance-records/{recordId} {
       // Users can read their own records, managers can read all
       allow read: if isAuthenticated() && (
-        resource.data.employeeId == request.auth.uid || 
+        resource.data.employeeId == request.auth.uid ||
         isManager()
       );
-      
-      // Users can create their own attendance records
-      allow create: if isAuthenticated() && request.resource.data.employeeId == request.auth.uid;
-      
-      // Users can update their own records, managers can update all
-      allow update: if isAuthenticated() && (
-        resource.data.employeeId == request.auth.uid || 
-        isManager()
-      );
-      
-      // Only managers can delete attendance records
-      allow delete: if isManager();
+
+      // Writes go through the API only (Admin SDK bypasses these rules).
+      // The server enforces one-device binding: the device that clocked in
+      // is the only one allowed to clock out.
+      allow create, update, delete: if false;
     }
 
     // LEAVE REQUESTS
