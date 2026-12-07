@@ -360,23 +360,29 @@ export function GeolocationAttendanceTracker() {
       console.log('Captured location: Lat', loc.lat, ', Lng', loc.lng);
       console.log('Difference: Lat', Math.abs(28.637959 - loc.lat).toFixed(6), ', Lng', Math.abs(77.285334 - loc.lng).toFixed(6));
       
-      const record = await attendanceService.clockIn({
-        employeeId: auth.user.uid,
-        employeeName: auth.userProfile?.displayName || auth.user.email || 'User',
-        timestamp: new Date(),
-        location: locationData
+      const deviceId = getDeviceId();
+      const response = await authenticatedFetch('/api/attendance/clock-in', {
+        method: 'POST',
+        headers: { 'x-device-id': deviceId },
+        body: JSON.stringify({
+          employeeId: auth.user.uid,
+          employeeName: auth.userProfile?.displayName || auth.user.email || 'User',
+          timestamp: new Date().toISOString(),
+          location: locationData,
+          deviceId,
+        }),
       });
-      
-      console.log('Clock in result:', record);
-      
-      if (record === null) {
+
+      if (response.status === 409) {
         // User was already clocked in, just refresh the status
         console.log('User already clocked in, refreshing status');
         setError('You are already clocked in for today');
         await loadStatus();
+      } else if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.message || body?.error || 'Failed to clock in');
       } else {
         // Successfully clocked in, wait a bit for Firestore to propagate, then refresh
-        void apiPost('/api/auth/activity', { type: 'clock_in', deviceId: getDeviceId() }).catch(() => {});
         console.log('Clock in successful, waiting for Firestore propagation...');
         await new Promise(resolve => setTimeout(resolve, 500)); // Wait 500ms for Firestore
         console.log('Refreshing status after clock in...');
@@ -458,12 +464,21 @@ export function GeolocationAttendanceTracker() {
       
       console.log('Sending clock out location data to service:', locationData);
       
-      await attendanceService.clockOut(recordId, {
-        timestamp: new Date(),
-        location: locationData
+      const deviceId = getDeviceId();
+      const response = await authenticatedFetch('/api/attendance/clock-out', {
+        method: 'POST',
+        headers: { 'x-device-id': deviceId },
+        body: JSON.stringify({
+          recordId,
+          timestamp: new Date().toISOString(),
+          location: locationData,
+          deviceId,
+        }),
       });
-
-      void apiPost('/api/auth/activity', { type: 'clock_out', deviceId: getDeviceId() }).catch(() => {});
+      if (!response.ok) {
+        // Keep the body text so the catch below can read requiresFormSubmission / message
+        throw new Error(await response.text());
+      }
       
       // Refresh status to ensure UI is in sync with backend
       await loadStatus();

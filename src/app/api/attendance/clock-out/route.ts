@@ -4,6 +4,7 @@ import { clockOutDataSchema } from '@/lib/attendance-validation';
 import { ErrorResponses } from '@/lib/api-error-handler';
 import { misConfigService } from '@/services/mis-config.service';
 import { formSubmissionService } from '@/services/form-submission.service';
+import { attendanceDay, DEVICE_COOKIE, isDeviceId, readDeviceToken } from '@/lib/device-binding';
 
 export async function POST(request: NextRequest) {
   try {
@@ -25,6 +26,37 @@ export async function POST(request: NextRequest) {
       ...body,
       timestamp: new Date(body.timestamp || Date.now()),
     });
+
+    const record = await attendanceAdminService.getRecord(validatedData.recordId);
+    if (!record) {
+      return NextResponse.json({ error: 'Not Found', message: 'Attendance record not found' }, { status: 404 });
+    }
+    if (record.employeeId !== authResult.user.uid) {
+      return ErrorResponses.forbidden('You can only clock out yourself');
+    }
+
+    // One-device binding: only the device that clocked in today may clock out.
+    // The device id comes from the signed, HttpOnly cookie set at clock-in.
+    const boundDeviceId = (record as any).deviceId as string | null | undefined;
+    const recordDay = attendanceDay(record.clockIn as Date);
+    const deviceToken = readDeviceToken(request.cookies.get(DEVICE_COOKIE)?.value);
+    const tokenMatches =
+      !!deviceToken && deviceToken.uid === authResult.user.uid && deviceToken.day === recordDay;
+    const currentDeviceId = tokenMatches
+      ? deviceToken!.deviceId
+      : isDeviceId(body.deviceId)
+        ? body.deviceId
+        : null;
+
+    if (boundDeviceId && (!tokenMatches || deviceToken!.deviceId !== boundDeviceId)) {
+      return NextResponse.json(
+        {
+          error: 'Device Mismatch',
+          message: 'This account is locked to the device that clocked in today. Clock out from that device.',
+        },
+        { status: 403 }
+      );
+    }
 
     // Check if daily form submission is required
     console.log('[Clock-out API] ========================================');
@@ -165,13 +197,14 @@ export async function POST(request: NextRequest) {
     console.log('[Clock-out API] Proceeding with clock-out');
     console.log('[Clock-out API] ========================================');
 
-    const record = await attendanceAdminService.clockOut(validatedData.recordId, {
+    const updated = await attendanceAdminService.clockOut(validatedData.recordId, {
       timestamp: validatedData.timestamp,
       location: validatedData.location,
       notes: validatedData.notes,
+      deviceId: currentDeviceId,
     });
 
-    return NextResponse.json(record, { status: 200 });
+    return NextResponse.json(updated, { status: 200 });
   } catch (error: any) {
     console.error('Clock out error:', error);
 

@@ -34,11 +34,13 @@ export function invalidateProfileCache(uid: string): void {
 const seenDevices = new Map<string, { ts: number; ip: string | null; authTime: number }>();
 const ACTIVITY_TTL = 10 * 60 * 1000;
 
-/** IP + user agent of the caller, taken from request headers. */
+/** IP, user agent and (when the client sends one) device id of the caller. */
 export function requestMeta(request: NextRequest) {
+  const deviceId = request.headers.get('x-device-id');
   return {
     ip: request.headers.get('x-forwarded-for')?.split(',')[0].trim().slice(0, 64) || null,
     userAgent: request.headers.get('user-agent')?.slice(0, 300) || null,
+    deviceId: deviceId && /^[A-Za-z0-9_-]{8,64}$/.test(deviceId) ? deviceId : null,
   };
 }
 
@@ -62,11 +64,14 @@ export async function logActivity(
     const prev = seenDevices.get(key);
     const now = Date.now();
 
-    let type: 'login' | 'ip_change' | 'activity' | null = null;
-    if (!prev || prev.authTime !== authTime) type = 'login';
+    let type: 'login' | 'ip_change' | 'activity' | 'clock_in' | 'clock_out' | null = null;
+    const path = request.nextUrl.pathname;
+    if (path.startsWith('/api/attendance/clock-in')) type = 'clock_in';
+    else if (path.startsWith('/api/attendance/clock-out')) type = 'clock_out';
+    else if (!prev || prev.authTime !== authTime) type = 'login';
     else if (prev.ip !== meta.ip) type = 'ip_change';
     // Attendance calls are always logged: they prove which device / IP clocked the account in
-    else if (now - prev.ts > ACTIVITY_TTL || request.nextUrl.pathname.startsWith('/api/attendance/clock')) type = 'activity';
+    else if (now - prev.ts > ACTIVITY_TTL) type = 'activity';
     if (!type) return;
 
     seenDevices.set(key, { ts: now, ip: meta.ip, authTime });
@@ -81,6 +86,7 @@ export async function logActivity(
       type,
       ip: meta.ip,
       userAgent: meta.userAgent,
+      deviceId: meta.deviceId,
       path: request.nextUrl.pathname,
       authTime,
       timestamp: new Date(),

@@ -28,10 +28,10 @@ const { verifyIdToken, profileGet, add } = __mocks;
 const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile';
 const LAPTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120';
 
-function call(path: string, ip: string, userAgent: string, authTime = 1000) {
+function call(path: string, ip: string, userAgent: string, authTime = 1000, deviceId = 'device-1234') {
   verifyIdToken.mockResolvedValue({ uid: `u${n}`, email: 'e@example.com', auth_time: authTime });
   const request = new NextRequest(`http://localhost${path}`, {
-    headers: { authorization: 'Bearer t', 'x-forwarded-for': `${ip}, 10.0.0.1`, 'user-agent': userAgent },
+    headers: { authorization: 'Bearer t', 'x-forwarded-for': `${ip}, 10.0.0.1`, 'user-agent': userAgent, 'x-device-id': deviceId },
   });
   return verifyAuthToken(request);
 }
@@ -72,9 +72,10 @@ it('always logs clock in / clock out so the device is on record', async () => {
   await call('/api/attendance/clock-in', '1.1.1.1', PHONE);
   await call('/api/attendance/clock-out', '1.1.1.1', PHONE);
   expect(add.mock.calls.map((c: any[]) => [c[0].type, c[0].path])).toEqual([
-    ['login', '/api/attendance/clock-in'],
-    ['activity', '/api/attendance/clock-out'],
+    ['clock_in', '/api/attendance/clock-in'],
+    ['clock_out', '/api/attendance/clock-out'],
   ]);
+  expect(add.mock.calls[0][0].deviceId).toBe('device-1234');
 });
 
 it('still authenticates when the audit write fails', async () => {
