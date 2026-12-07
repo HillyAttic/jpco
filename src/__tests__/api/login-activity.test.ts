@@ -6,7 +6,7 @@
  */
 
 jest.mock('@/lib/firebase-admin', () => {
-  const mocks = { verifyIdToken: jest.fn(), profileGet: jest.fn(), eventsGet: jest.fn(), listUsers: jest.fn() };
+  const mocks = { verifyIdToken: jest.fn(), profileGet: jest.fn(), eventsGet: jest.fn(), listUsers: jest.fn(), getAll: jest.fn() };
   const query: any = {};
   query.where = () => query;
   query.orderBy = () => query;
@@ -18,7 +18,7 @@ jest.mock('@/lib/firebase-admin', () => {
     __mocks: mocks,
     default: { auth: () => ({ verifyIdToken: mocks.verifyIdToken }) },
     adminAuth: { listUsers: mocks.listUsers },
-    adminDb: { collection },
+    adminDb: { collection, getAll: mocks.getAll },
   };
 });
 
@@ -27,7 +27,7 @@ import { GET } from '@/app/api/admin/login-activity/route';
 import { invalidateProfileCache } from '@/lib/server-auth';
 
 const { __mocks } = jest.requireMock('@/lib/firebase-admin') as any;
-const { verifyIdToken, profileGet, eventsGet, listUsers } = __mocks;
+const { verifyIdToken, profileGet, eventsGet, listUsers, getAll } = __mocks;
 
 const RANGE = '?startDate=2026-01-01&endDate=2026-01-31';
 
@@ -45,6 +45,7 @@ beforeEach(() => {
   profileGet.mockResolvedValue({ exists: true, data: () => ({ role: 'admin' }) });
   eventsGet.mockResolvedValue({ docs: [] });
   listUsers.mockResolvedValue({ users: [], pageToken: undefined });
+  getAll.mockResolvedValue([]);
 });
 
 it('lists Auth accounts that signed in during the range, even with no audit rows', async () => {
@@ -56,13 +57,16 @@ it('lists Auth accounts that signed in during the range, even with no audit rows
     ],
     pageToken: undefined,
   });
+  getAll.mockResolvedValue([
+    { id: 'in', exists: true, data: () => ({ displayName: 'In Person', role: 'employee' }) },
+  ]);
 
   const response = await GET(request());
   const body = await response.json();
 
   expect(response.status).toBe(200);
   expect(body.accounts).toEqual([
-    { uid: 'in', email: 'in@example.com', role: 'employee', lastSignIn: '2026-01-15T10:00:00.000Z' },
+    { uid: 'in', email: 'in@example.com', role: 'employee', lastSignIn: '2026-01-15T10:00:00.000Z', name: 'In Person' },
   ]);
 });
 

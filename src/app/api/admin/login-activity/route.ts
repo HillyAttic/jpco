@@ -47,7 +47,6 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
 
     // Every sign-in (web, PWA, mobile) updates Firebase Auth's lastSignInTime,
     // so listing Auth users surfaces accounts that have no audit rows yet.
-    // ponytail: no per-user Firestore role lookup — custom claims are enough here.
     const accounts: { uid: string; email: string; role: string; lastSignIn: string }[] = [];
     try {
       let pageToken: string | undefined;
@@ -70,7 +69,32 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
       console.error('login activity: user listing failed:', error);
     }
 
-    return NextResponse.json({ events, accounts, truncated: events.length === 1000 });
+    // Display names and the authoritative role live in the Firestore `users` collection.
+    // One batched read covers every account and every uid seen in the events.
+    const profiles = new Map<string, { name: string; role: string }>();
+    try {
+      const uids = [...new Set([...events.map((e) => e.uid), ...accounts.map((a) => a.uid)].filter(Boolean))] as string[];
+      for (let i = 0; i < uids.length; i += 500) {
+        const refs = uids.slice(i, i + 500).map((uid) => adminDb.collection('users').doc(uid));
+        for (const doc of await adminDb.getAll(...refs)) {
+          if (!doc.exists) continue;
+          const d: any = doc.data();
+          profiles.set(doc.id, { name: d.displayName || '', role: d.role || '' });
+        }
+      }
+    } catch (error) {
+      // Names are a nicety; the audit trail is still useful without them
+      console.error('login activity: profile lookup failed:', error);
+    }
+
+    const eventsWithNames = events.map((e) => ({ ...e, name: (e.uid && profiles.get(e.uid)?.name) || '' }));
+    const accountsWithNames = accounts.map((a) => ({
+      ...a,
+      name: profiles.get(a.uid)?.name || '',
+      role: profiles.get(a.uid)?.role || a.role,
+    }));
+
+    return NextResponse.json({ events: eventsWithNames, accounts: accountsWithNames, truncated: events.length === 1000 });
   } catch (error) {
     console.error('login activity fetch error:', error);
     return NextResponse.json({ error: 'Failed to load login activity' }, { status: 500 });

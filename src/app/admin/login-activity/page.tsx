@@ -11,6 +11,7 @@ type EventRow = {
   type: 'login' | 'ip_change' | 'activity' | 'logout' | 'login_failed' | 'clock_in' | 'clock_out';
   uid: string | null;
   email: string | null;
+  name?: string;
   role?: string;
   ip: string | null;
   userAgent: string | null;
@@ -24,6 +25,7 @@ type UserSummary = {
   key: string;
   uid: string;
   email: string;
+  name: string;
   role: string;
   logins: number;
   failedLogins: number;
@@ -38,6 +40,7 @@ type UserSummary = {
 type AccountRow = {
   uid: string;
   email: string;
+  name: string;
   role: string;
   lastSignIn: string;
 };
@@ -75,7 +78,7 @@ function summarize(events: EventRow[]): UserSummary[] {
     if (!e.uid) continue;
     let u = users.get(e.uid);
     if (!u) {
-      u = { key: e.uid, uid: e.uid, email: e.email || e.uid, role: e.role || '', logins: 0, failedLogins: 0, devices: [], ips: [], lastSeen: '', flagged: false, recorded: true };
+      u = { key: e.uid, uid: e.uid, email: e.email || e.uid, name: e.name || '', role: e.role || '', logins: 0, failedLogins: 0, devices: [], ips: [], lastSeen: '', flagged: false, recorded: true };
       users.set(e.uid, u);
     }
     if (e.type === 'login') u.logins++;
@@ -99,11 +102,12 @@ function mergeAccounts(summaries: UserSummary[], accounts: AccountRow[]): UserSu
   for (const a of accounts) {
     const u = byUid.get(a.uid);
     if (u) {
+      if (!u.name) u.name = a.name;
       if (!u.role) u.role = a.role;
       if (a.lastSignIn > u.lastSeen) u.lastSeen = a.lastSignIn;
     } else {
       byUid.set(a.uid, {
-        key: a.uid, uid: a.uid, email: a.email, role: a.role, logins: 0, failedLogins: 0,
+        key: a.uid, uid: a.uid, email: a.email, name: a.name, role: a.role, logins: 0, failedLogins: 0,
         devices: [], ips: [], lastSeen: a.lastSignIn, flagged: false, recorded: false,
       });
     }
@@ -176,7 +180,7 @@ export default function LoginActivityPage() {
             <option value="all">All accounts</option>
             {users.map((u) => (
               <option key={u.uid} value={u.uid}>
-                {u.email}
+                {u.name ? `${u.name} — ${u.email}` : u.email}
                 {u.flagged ? ' ⚠' : ''}
               </option>
             ))}
@@ -297,9 +301,10 @@ export default function LoginActivityPage() {
                         uidFilter === u.uid ? 'bg-blue-50 dark:bg-blue-900/30' : ''
                       }`}
                     >
-                      <td className="px-4 py-3 font-medium">
-                        {u.email}
-                        {u.flagged && <span className="ml-2 text-orange-600 dark:text-orange-300">⚠ Multiple devices/IPs</span>}
+                      <td className="px-4 py-3">
+                        <div className="font-medium">{u.name || u.email}</div>
+                        {u.name && <div className="text-xs text-gray-500 dark:text-gray-400">{u.email}</div>}
+                        {u.flagged && <div className="text-xs text-orange-600 dark:text-orange-300">⚠ Multiple devices/IPs</div>}
                       </td>
                       <td className="px-4 py-3">{u.role}</td>
                       <td className="px-4 py-3">
@@ -336,7 +341,10 @@ export default function LoginActivityPage() {
                     <td className="px-4 py-3">
                       <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${TYPE_CLASS[e.type]}`}>{TYPE_LABEL[e.type]}</span>
                     </td>
-                    <td className="px-4 py-3">{e.email || '—'}</td>
+                    <td className="px-4 py-3">
+                      {e.name && <div>{e.name}</div>}
+                      <div className={e.name ? 'text-xs text-gray-500 dark:text-gray-400' : ''}>{e.email || '—'}</div>
+                    </td>
                     <td className="px-4 py-3" title={e.userAgent || undefined}>
                       {deviceLabel(e.userAgent)}
                       {e.deviceId && <span className="text-gray-400 dark:text-gray-500"> · #{e.deviceId.slice(0, 8)}</span>}
