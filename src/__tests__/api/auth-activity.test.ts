@@ -49,11 +49,11 @@ beforeEach(() => {
 });
 
 it.each(['clock_in', 'clock_out'] as const)('records %s with the token user and request meta', async (type) => {
-  const response = await POST(request({ type, uid: 'spoofed-uid' }));
+  const response = await POST(request({ type, uid: 'spoofed-uid', deviceId: 'dev-1' }));
   expect(response.status).toBe(200);
 
   const clockRow = add.mock.calls.map((c: any[]) => c[0]).find((row: any) => row.type === type);
-  expect(clockRow).toMatchObject({ uid: 'user-1', email: 'u@example.com', role: 'employee', ip: '1.1.1.1' });
+  expect(clockRow).toMatchObject({ uid: 'user-1', email: 'u@example.com', role: 'employee', ip: '1.1.1.1', deviceId: 'dev-1' });
 });
 
 it('rejects clock events without a token', async () => {

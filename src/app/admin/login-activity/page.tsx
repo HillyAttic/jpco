@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { deviceLabel } from '@/lib/device-label';
+import { findClockAlerts } from '@/lib/clock-alerts';
 
 type EventRow = {
   id: string;
@@ -13,6 +14,7 @@ type EventRow = {
   role?: string;
   ip: string | null;
   userAgent: string | null;
+  deviceId?: string | null;
   path?: string;
   errorCode?: string;
   timestamp: string | null;
@@ -153,6 +155,7 @@ export default function LoginActivityPage() {
   }, []);
 
   const users = mergeAccounts(summarize(events), accounts);
+  const clockAlerts = findClockAlerts(events);
   const visible = events.filter((e) => (uidFilter === 'all' || e.uid === uidFilter) && (!email || (e.email || '').toLowerCase().includes(email.toLowerCase())));
   const flaggedCount = users.filter((u) => u.flagged).length;
 
@@ -230,6 +233,46 @@ export default function LoginActivityPage() {
         </div>
       ) : (
         <>
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">
+            Device alerts {clockAlerts.length > 0 && <span className="text-red-600 dark:text-red-400">({clockAlerts.length})</span>}
+          </h2>
+          <div className={`${cardClass} p-0 overflow-x-auto mb-6`}>
+            {clockAlerts.length === 0 ? (
+              <p className="p-8 text-center text-gray-500 dark:text-gray-400">
+                No device changes or shared devices detected in this range.
+              </p>
+            ) : (
+              <table className="w-full text-sm text-left text-gray-700 dark:text-gray-200">
+                <thead className="text-xs uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
+                  <tr>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Account(s)</th>
+                    <th className="px-4 py-3">Finding</th>
+                    <th className="px-4 py-3">Severity</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {clockAlerts.map((a, i) => (
+                    <tr key={`${a.date}-${a.accounts.join()}-${i}`} className="border-b border-gray-200 dark:border-gray-700">
+                      <td className="px-4 py-3 whitespace-nowrap">{a.date}</td>
+                      <td className="px-4 py-3">{a.accounts.join(', ')}</td>
+                      <td className="px-4 py-3">{a.detail}</td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
+                          a.severity === 'high'
+                            ? 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300'
+                            : 'bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300'
+                        }`}>
+                          {a.severity}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">Accounts</h2>
           <div className={`${cardClass} p-0 overflow-x-auto mb-6`}>
             <table className="w-full text-sm text-left text-gray-700 dark:text-gray-200">
@@ -294,7 +337,10 @@ export default function LoginActivityPage() {
                       <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${TYPE_CLASS[e.type]}`}>{TYPE_LABEL[e.type]}</span>
                     </td>
                     <td className="px-4 py-3">{e.email || '—'}</td>
-                    <td className="px-4 py-3" title={e.userAgent || undefined}>{deviceLabel(e.userAgent)}</td>
+                    <td className="px-4 py-3" title={e.userAgent || undefined}>
+                      {deviceLabel(e.userAgent)}
+                      {e.deviceId && <span className="text-gray-400 dark:text-gray-500"> · #{e.deviceId.slice(0, 8)}</span>}
+                    </td>
                     <td className="px-4 py-3">{e.ip || '—'}</td>
                     <td className="px-4 py-3">{e.type === 'login_failed' ? e.errorCode : e.path}</td>
                   </tr>

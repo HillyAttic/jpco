@@ -38,6 +38,7 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
         role: d.role,
         ip: d.ip,
         userAgent: d.userAgent,
+        deviceId: d.deviceId || null,
         path: d.path,
         errorCode: d.errorCode,
         timestamp: d.timestamp?.toDate ? d.timestamp.toDate().toISOString() : null,

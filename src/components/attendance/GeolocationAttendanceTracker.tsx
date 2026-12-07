@@ -26,6 +26,21 @@ interface LocationData {
   accuracy?: number;
 }
 
+/** Stable per-browser id, sent with clock events so device changes are visible to the admin. */
+function getDeviceId(): string {
+  try {
+    const key = 'jpco-device-id';
+    let id = localStorage.getItem(key);
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem(key, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
 interface AttendanceStatus {
   status: 'NOT_CLOCKED_IN' | 'CLOCKED_IN' | 'CLOCKED_OUT' | 'ON_BREAK' | 'loading' | 'error';
   data: any;
@@ -361,7 +376,7 @@ export function GeolocationAttendanceTracker() {
         await loadStatus();
       } else {
         // Successfully clocked in, wait a bit for Firestore to propagate, then refresh
-        void apiPost('/api/auth/activity', { type: 'clock_in' }).catch(() => {});
+        void apiPost('/api/auth/activity', { type: 'clock_in', deviceId: getDeviceId() }).catch(() => {});
         console.log('Clock in successful, waiting for Firestore propagation...');
         await new Promise(resolve => setTimeout(resolve, 500)); // Wait 500ms for Firestore
         console.log('Refreshing status after clock in...');
@@ -448,7 +463,7 @@ export function GeolocationAttendanceTracker() {
         location: locationData
       });
 
-      void apiPost('/api/auth/activity', { type: 'clock_out' }).catch(() => {});
+      void apiPost('/api/auth/activity', { type: 'clock_out', deviceId: getDeviceId() }).catch(() => {});
       
       // Refresh status to ensure UI is in sync with backend
       await loadStatus();

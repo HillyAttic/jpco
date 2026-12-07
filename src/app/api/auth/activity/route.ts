@@ -52,6 +52,7 @@ export async function POST(request: NextRequest) {
       uid: authResult.user.uid,
       email: authResult.user.email,
       role: authResult.user.claims.role,
+      deviceId: typeof body.deviceId === 'string' ? body.deviceId.slice(0, 64) : null,
       ...meta,
       timestamp: new Date(),
     };
