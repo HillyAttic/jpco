@@ -21,11 +21,7 @@ export async function PATCH(
     const { id } = await params;
     const body = await request.json();
     const approverId = body.approverId || authResult.user.uid;
-    const reason = body.reason;
-
-    if (!reason) {
-      return ErrorResponses.badRequest('Rejection reason is required');
-    }
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
 
     const { adminDb } = await import('@/lib/firebase-admin');
     const { Timestamp } = await import('firebase-admin/firestore');
@@ -40,7 +36,7 @@ export async function PATCH(
     await docRef.update({
       status: 'rejected',
       approverId,
-      rejectionReason: reason,
+      rejectionReason: reason || null,
       rejectedAt: Timestamp.now(),
       updatedAt: Timestamp.now(),
     });

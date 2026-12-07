@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Card, Empty, Loader, Row, Screen, T } from '@/components/ui';
 import { useSession } from '@/contexts/auth';
+import { useAccess } from '@/hooks/use-access';
 import { api } from '@/lib/api';
 import { fmtDate, fmtTime, toDate } from '@/lib/format';
 import { notificationHref } from '@/lib/notification-route';
@@ -45,6 +46,7 @@ function relativeTime(value?: string) {
 
 export default function Notifications() {
   const { session } = useSession();
+  const { isManager } = useAccess();
   const router = useRouter();
   const uid = session?.user.uid;
   const [items, setItems] = useState<AppNotification[]>([]);
@@ -80,7 +82,7 @@ export default function Notifications() {
 
   const open = (item: AppNotification) => {
     void markRead(item);
-    const href = notificationHref(item);
+    const href = notificationHref(item, { manager: isManager });
     if (href) router.push(href as Href);
   };
 

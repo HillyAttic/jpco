@@ -92,6 +92,8 @@ export interface ManageConfig {
 export interface FeatureDef {
   key: FeatureKey;
   title: string;
+  /** Singular label for create/edit headings (defaults to title minus trailing "s"). */
+  singular?: string;
   section: FeatureSection;
   href: string;
   icon: keyof typeof Ionicons.glyphMap;
@@ -533,6 +535,7 @@ export const FEATURES: Record<FeatureKey, FeatureDef> = {
   categories: {
     key: 'categories',
     title: 'Categories',
+    singular: 'Category',
     section: 'main',
     href: '/feature/categories',
     icon: 'albums-outline',

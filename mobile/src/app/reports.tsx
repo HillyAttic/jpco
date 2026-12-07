@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlertsButton } from '@/components/alerts-button';
 import {
@@ -81,6 +82,7 @@ function priorityTone(priority?: string) {
 }
 
 export default function Reports() {
+  const insets = useSafeAreaInsets();
   const { isManager } = useAccess();
   const [tasks, setTasks] = useState<RecurringTask[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -332,7 +334,7 @@ export default function Reports() {
         onRequestClose={() => setSelected(null)}>
         <View style={styles.modal}>
           <Pressable style={styles.backdrop} onPress={() => setSelected(null)} />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
             <View style={styles.grabber} />
             <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
               <View style={{ flex: 1, gap: 2 }}>

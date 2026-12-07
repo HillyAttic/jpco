@@ -17,6 +17,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const user = auth.currentUser;
   if (!user) throw new ApiError('Not signed in', 401);
 
+  const method = (init.method ?? 'GET').toUpperCase();
   const token = await user.getIdToken();
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
@@ -40,7 +41,32 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const message = data?.message || data?.error || `Request failed (${res.status})`;
     throw new ApiError(message, res.status, data);
   }
+  if (method === 'GET') remember(path, data);
+  else cache.clear(); // Any write can change what a GET would return.
   return data as T;
+}
+
+// Last GET response per path, so screens can paint instantly while revalidating.
+const cache = new Map<string, { at: number; data: unknown }>();
+const CACHE_TTL = 120_000;
+
+function remember(path: string, data: unknown) {
+  cache.set(path, { at: Date.now(), data });
+}
+
+/** Synchronous cached GET response (undefined if missing or older than 2 min). */
+export function peekCache<T>(path: string): T | undefined {
+  const hit = cache.get(path);
+  if (!hit || Date.now() - hit.at > CACHE_TTL) return undefined;
+  return hit.data as T;
+}
+
+/** Warm the cache in the background (e.g. right after sign-in). */
+export function prefetch(paths: string[]) {
+  for (const path of paths) {
+    if (peekCache(path) !== undefined) continue;
+    void request(path).catch(() => {});
+  }
 }
 
 export const api = {

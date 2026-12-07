@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlertsButton } from '@/components/alerts-button';
 import {
@@ -23,7 +24,7 @@ import {
   T,
 } from '@/components/ui';
 import { useAccess } from '@/hooks/use-access';
-import { api } from '@/lib/api';
+import { api, peekCache } from '@/lib/api';
 import { shareCsv } from '@/lib/export';
 import { colors, fonts } from '@/lib/theme';
 
@@ -111,6 +112,8 @@ function displayValue(field: TemplateField, value: unknown): string {
 }
 
 export default function MisTracker() {
+  const PAGE_SIZE = 100;
+  const insets = useSafeAreaInsets();
   const { can } = useAccess();
   const allowed = can('misTracker');
 
@@ -122,6 +125,9 @@ export default function MisTracker() {
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -143,18 +149,19 @@ export default function MisTracker() {
   const loadForms = useCallback(async () => {
     try {
       setError(null);
-      const config = await api
-        .get<{ success?: boolean; data?: { hasSheetAccess?: boolean; allowedFormIds?: string[] | null; dailyFormTemplateId?: string } }>(
-          '/api/mis-config'
-        )
-        .catch(() => null);
+      // Config and templates are independent — fetch them together.
+      const [config, res] = await Promise.all([
+        api
+          .get<{ success?: boolean; data?: { hasSheetAccess?: boolean; allowedFormIds?: string[] | null; dailyFormTemplateId?: string } }>(
+            '/api/mis-config'
+          )
+          .catch(() => null),
+        api.get<{ templates?: Template[] } | Template[]>('/api/forms/templates?status=published'),
+      ]);
       if (config && config.data && config.data.hasSheetAccess === false) {
         setTemplates([]);
         return;
       }
-      const res = await api.get<{ templates?: Template[] } | Template[]>(
-        '/api/forms/templates?status=published'
-      );
       const list = Array.isArray(res) ? res : res?.templates ?? [];
       const allowedIds = config?.data?.allowedFormIds;
       const filtered =
@@ -184,21 +191,34 @@ export default function MisTracker() {
       setTemplate(null);
       setSubmissions([]);
       setAnalytics(null);
+      setHasMore(false);
       return;
     }
+    const templateKey = `/api/forms/templates/${selectedFormId}`;
+    const submissionsKey = `/api/forms/submissions?formId=${selectedFormId}&limit=${PAGE_SIZE}&page=1`;
+    const analyticsKey = `/api/mis-tracker/analytics?formId=${selectedFormId}`;
+
+    // Paint whatever is cached before the network round-trip finishes.
+    const cachedTemplate = peekCache<{ template?: Template } | Template>(templateKey);
+    const cachedSubs = peekCache<{ submissions?: Submission[] } | Submission[]>(submissionsKey);
+    const cachedAnalytics = peekCache<{ data?: Analytics }>(analyticsKey);
+    if (cachedTemplate) {
+      setTemplate(((cachedTemplate as { template?: Template })?.template ?? cachedTemplate) as Template);
+    }
+    if (cachedSubs) {
+      setSubmissions(Array.isArray(cachedSubs) ? cachedSubs : cachedSubs?.submissions ?? []);
+    }
+    if (cachedAnalytics) setAnalytics(cachedAnalytics.data ?? null);
+
     let cancelled = false;
     void (async () => {
       try {
         const [templateRes, submissionsRes, analyticsRes] = await Promise.all([
-          api.get<{ template?: Template } | Template>(`/api/forms/templates/${selectedFormId}`),
+          api.get<{ template?: Template } | Template>(templateKey),
           api
-            .get<{ submissions?: Submission[] } | Submission[]>(
-              `/api/forms/submissions?formId=${selectedFormId}&limit=10000`
-            )
+            .get<{ submissions?: Submission[] } | Submission[]>(submissionsKey)
             .catch(() => ({ submissions: [] })),
-          api
-            .get<{ data?: Analytics }>(`/api/mis-tracker/analytics?formId=${selectedFormId}`)
-            .catch(() => null),
+          api.get<{ data?: Analytics }>(analyticsKey).catch(() => null),
         ]);
         if (cancelled) return;
         const loadedTemplate =
@@ -209,6 +229,8 @@ export default function MisTracker() {
         setTemplate(loadedTemplate ?? null);
         setSubmissions(loadedSubmissions);
         setAnalytics(analyticsRes?.data ?? null);
+        setPage(1);
+        setHasMore(loadedSubmissions.length >= PAGE_SIZE);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load MIS data');
       } finally {
@@ -220,26 +242,48 @@ export default function MisTracker() {
     };
   }, [selectedFormId, reloadKey]);
 
-  const filtered = useMemo(() => {
+  const loadMore = async () => {
+    if (!selectedFormId || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const next = page + 1;
+      const res = await api.get<{ submissions?: Submission[] } | Submission[]>(
+        `/api/forms/submissions?formId=${selectedFormId}&limit=${PAGE_SIZE}&page=${next}`
+      );
+      const list = Array.isArray(res) ? res : res?.submissions ?? [];
+      setSubmissions((prev) => [...prev, ...list]);
+      setPage(next);
+      setHasMore(list.length >= PAGE_SIZE);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to load more submissions');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const matchesFilters = (submission: Submission) => {
     const needle = query.trim().toLowerCase();
+    if (needle) {
+      const name = submission.submitterName?.toLowerCase() ?? '';
+      const email = submission.submitterEmail?.toLowerCase() ?? '';
+      if (!name.includes(needle) && !email.includes(needle)) return false;
+    }
+    const submitted = submission.submittedAt ? new Date(submission.submittedAt) : null;
+    if (!submitted || Number.isNaN(submitted.getTime())) return true;
+    if (startDate && submitted < new Date(`${startDate}T00:00:00`)) return false;
+    if (endDate && submitted > new Date(`${endDate}T23:59:59`)) return false;
+    return true;
+  };
+
+  const filtered = useMemo(() => {
     return submissions
-      .filter((submission) => {
-        if (needle) {
-          const name = submission.submitterName?.toLowerCase() ?? '';
-          const email = submission.submitterEmail?.toLowerCase() ?? '';
-          if (!name.includes(needle) && !email.includes(needle)) return false;
-        }
-        const submitted = submission.submittedAt ? new Date(submission.submittedAt) : null;
-        if (!submitted || Number.isNaN(submitted.getTime())) return true;
-        if (startDate && submitted < new Date(`${startDate}T00:00:00`)) return false;
-        if (endDate && submitted > new Date(`${endDate}T23:59:59`)) return false;
-        return true;
-      })
+      .filter(matchesFilters)
       .sort((a, b) => {
         const aTime = a.submittedAt ? new Date(a.submittedAt).getTime() : 0;
         const bTime = b.submittedAt ? new Date(b.submittedAt).getTime() : 0;
         return bTime - aTime;
       });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submissions, query, startDate, endDate]);
 
   const grouped = useMemo(() => {
@@ -275,12 +319,21 @@ export default function MisTracker() {
   };
 
   const exportSubmissions = async () => {
-    if (!template) return;
+    if (!template || !selectedFormId) return;
     const fields = allFields(template.fields ?? []);
     try {
+      // The screen only loads the first page for speed; export the full set.
+      let rows = filtered;
+      if (hasMore) {
+        const res = await api.get<{ submissions?: Submission[] } | Submission[]>(
+          `/api/forms/submissions?formId=${selectedFormId}&limit=10000&page=1`
+        );
+        const all = Array.isArray(res) ? res : res?.submissions ?? [];
+        rows = all.filter(matchesFilters);
+      }
       await shareCsv(`mis-${template.title.replace(/\s+/g, '-').toLowerCase()}.csv`, [
         ['Submitted at', 'Name', 'Email', ...fields.map((field) => field.label)],
-        ...filtered.map((submission) => [
+        ...rows.map((submission) => [
           submission.submittedAt ?? '',
           submission.submitterName ?? '',
           submission.submitterEmail ?? '',
@@ -515,6 +568,15 @@ export default function MisTracker() {
               ))}
             </View>
           ))}
+
+          {hasMore ? (
+            <Button
+              title={loadingMore ? 'Loading…' : 'Load older submissions'}
+              variant="secondary"
+              loading={loadingMore}
+              onPress={() => void loadMore()}
+            />
+          ) : null}
         </>
       ) : null}
 
@@ -559,7 +621,7 @@ export default function MisTracker() {
         onRequestClose={() => setDetail(null)}>
         <View style={styles.modal}>
           <Pressable style={styles.backdropFill} onPress={() => setDetail(null)} />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
             <View style={styles.grabber} />
             <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
               <View style={{ flex: 1, gap: 2 }}>

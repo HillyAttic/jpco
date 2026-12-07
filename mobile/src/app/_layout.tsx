@@ -5,10 +5,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 import { AuthProvider, useSession } from '@/contexts/auth';
+import { AnimatedSplash } from '@/components/animated-splash';
 import { AlertsButton } from '@/components/alerts-button';
 import type { NotificationResponse } from 'expo-notifications';
 import { isExpoGo, registerPushToken } from '@/lib/push';
 import { notificationHref } from '@/lib/notification-route';
+import { prefetch } from '@/lib/api';
 import { colors, fonts } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -29,6 +31,20 @@ function Gate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (session) void registerPushToken();
+  }, [session]);
+
+  useEffect(() => {
+    if (!session) return;
+    const now = new Date();
+    const uid = session.user.uid;
+    // Warm the screens users open first so they paint without a spinner.
+    prefetch([
+      '/api/tasks?limit=200',
+      '/api/users/names',
+      `/api/roster?month=${now.getMonth() + 1}&year=${now.getFullYear()}&userId=${encodeURIComponent(uid)}`,
+      '/api/mis-config',
+      '/api/forms/templates?status=published',
+    ]);
   }, [session]);
 
   useEffect(() => {
@@ -63,9 +79,12 @@ function Gate({ children }: { children: ReactNode }) {
         if (handledResponse.current === id) return;
         handledResponse.current = id;
         const data = response.notification.request.content.data as
-          | { taskId?: string; url?: string }
+          | { taskId?: string; url?: string; type?: string }
           | undefined;
-        const href = notificationHref({ data });
+        const href = notificationHref(
+          { data },
+          { manager: session.role === 'admin' || session.role === 'manager' }
+        );
         router.push((href ?? '/notifications') as Href);
       };
 
@@ -101,6 +120,7 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <StatusBar style="dark" />
+      <AnimatedSplash />
       <Gate>
         <Stack
           screenOptions={{

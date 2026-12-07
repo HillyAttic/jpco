@@ -12,6 +12,7 @@ import {
 import {
   Animated,
   Dimensions,
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -48,18 +49,19 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Hamburger rendered by ScreenHeader; null when the screen is outside the tabs. */
+/** Hamburger inside the tabs; a back button on pushed screens without one. */
 export function SidebarButton() {
   const control = useContext(SidebarContext);
-  if (!control) return null;
+  const router = useRouter();
+  if (!control && !router.canGoBack()) return null;
   return (
     <Pressable
-      accessibilityLabel="Open menu"
+      accessibilityLabel={control ? 'Open menu' : 'Go back'}
       accessibilityRole="button"
       hitSlop={10}
-      onPress={control.open}
+      onPress={control ? control.open : () => router.back()}
       style={({ pressed }) => [styles.menuButton, pressed && { opacity: 0.6 }]}>
-      <Ionicons name="menu" size={20} color={colors.text} />
+      <Ionicons name={control ? 'menu' : 'chevron-back'} size={20} color={colors.text} />
     </Pressable>
   );
 }
@@ -125,9 +127,11 @@ function SidebarDrawer({ visible, onClose }: { visible: boolean; onClose: () => 
         <Animated.View style={[styles.panel, { width, transform: [{ translateX }] }]}>
           <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1 }}>
             <View style={styles.brandRow}>
-              <View style={styles.brandMark}>
-                <Text style={styles.brandMarkText}>JP</Text>
-              </View>
+              <Image
+                source={require('../../assets/images/logo.png')}
+                style={styles.brandMark}
+                accessibilityLabel="JPCO logo"
+              />
               <View style={{ flex: 1 }}>
                 <Text style={styles.brandName}>JPCO Panel</Text>
                 <Text style={styles.brandSub}>Compliance workspace</Text>

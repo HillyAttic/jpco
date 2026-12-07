@@ -5,7 +5,7 @@ import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-n
 import { Badge, Button, Card, Empty, Input, Loader, Row, Screen, T } from '@/components/ui';
 import { TaskFormModal } from '@/components/task-form';
 import { useAccess } from '@/hooks/use-access';
-import { api } from '@/lib/api';
+import { api, peekCache } from '@/lib/api';
 import { fmtDate, fmtTime } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { Task, TaskComment } from '@/lib/types';
@@ -25,10 +25,19 @@ export default function TaskDetail() {
 
   const load = useCallback(async () => {
     if (!id) return;
+    const taskPath = `/api/tasks/${id}`;
+    const commentsPath = `/api/tasks/${id}/comments`;
+    const cachedTask = peekCache<Task>(taskPath);
+    const cachedComments = peekCache<TaskComment[]>(commentsPath);
+    if (cachedTask) {
+      setTask(cachedTask);
+      setLoading(false);
+    }
+    if (cachedComments) setComments(cachedComments);
     try {
       const [t, c, n] = await Promise.all([
-        api.get<Task>(`/api/tasks/${id}`),
-        api.get<TaskComment[]>(`/api/tasks/${id}/comments`),
+        api.get<Task>(taskPath),
+        api.get<TaskComment[]>(commentsPath),
         api.get<Record<string, string>>('/api/users/names').catch(() => ({})),
       ]);
       setTask(t);
@@ -69,7 +78,9 @@ export default function TaskDetail() {
           void (async () => {
             try {
               await api.del(`/api/tasks/${task.id}`);
-              router.back();
+              // Deep-link/notification opens have no history to go back to.
+              if (router.canGoBack()) router.back();
+              else router.replace('/tasks');
             } catch (e) {
               setError(e instanceof Error ? e.message : 'Could not delete task');
             }

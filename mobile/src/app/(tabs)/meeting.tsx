@@ -13,10 +13,11 @@ import {
 } from 'react-native';
 
 import { Button, Card, Empty, Input, Row, Screen, ScreenHeader, Segmented, T } from '@/components/ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DatePickerModal, displayDate, PickerField, TimePickerModal } from '@/components/pickers';
 import { useAccess } from '@/hooks/use-access';
 import type { FormOption } from '@/lib/access';
-import { api } from '@/lib/api';
+import { api, peekCache } from '@/lib/api';
 import { fmtTime } from '@/lib/format';
 import { loadEmployeeOptions, OPTION_LOADERS } from '@/lib/options';
 import { colors, fonts, shadow } from '@/lib/theme';
@@ -142,10 +143,14 @@ const emptyDraft = (date: Date): Draft => ({
 
 export default function Meeting() {
   const { uid } = useAccess();
+  const insets = useSafeAreaInsets();
   const today = new Date();
   const [month, setMonth] = useState(today.getMonth() + 1);
   const [year, setYear] = useState(today.getFullYear());
-  const [entries, setEntries] = useState<RosterEntry[]>([]);
+  const rosterPath = `/api/roster?month=${month}&year=${year}${uid ? `&userId=${encodeURIComponent(uid)}` : ''}`;
+  const [entries, setEntries] = useState<RosterEntry[]>(
+    () => peekCache<RosterEntry[]>(rosterPath) ?? []
+  );
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -162,20 +167,20 @@ export default function Meeting() {
   const [picker, setPicker] = useState<PickerKind | null>(null);
 
   const load = useCallback(async () => {
+    const cached = peekCache<RosterEntry[]>(rosterPath);
+    if (cached) setEntries(cached);
     try {
       setError(null);
       // Only the signed-in user's roster.
-      const list = await api.get<RosterEntry[]>(
-        `/api/roster?month=${month}&year=${year}${uid ? `&userId=${encodeURIComponent(uid)}` : ''}`
-      );
+      const list = await api.get<RosterEntry[]>(rosterPath);
       setEntries(Array.isArray(list) ? list : []);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load schedule');
-      setEntries([]);
+      if (!cached) setEntries([]);
     } finally {
       setRefreshing(false);
     }
-  }, [month, year, uid]);
+  }, [rosterPath]);
 
   useFocusEffect(
     useCallback(() => {
@@ -541,7 +546,7 @@ export default function Meeting() {
         onRequestClose={() => setSelected(null)}>
         <View style={styles.modal}>
           <Pressable style={styles.backdrop} onPress={() => setSelected(null)} />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
             <View style={styles.grabber} />
             <Row style={styles.sheetHeader}>
               <View style={{ flex: 1, gap: 2 }}>
@@ -639,7 +644,7 @@ export default function Meeting() {
           style={styles.modal}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <Pressable style={styles.backdrop} onPress={closeForm} />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
             <View style={styles.grabber} />
             <Row style={styles.sheetHeader}>
               <View style={{ flex: 1, gap: 2 }}>

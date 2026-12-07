@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button, Row, T } from '@/components/ui';
 import { colors, fonts, shadow } from '@/lib/theme';
@@ -69,6 +70,7 @@ export function DatePickerModal({
 }) {
   const [month, setMonth] = useState(parse(value).getMonth());
   const [year, setYear] = useState(parse(value).getFullYear());
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (!visible) return;
@@ -99,7 +101,7 @@ export function DatePickerModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modal}>
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
           <Row style={styles.header}>
             <Pressable hitSlop={8} onPress={() => shift(-1)} style={styles.monthButton}>
               <Ionicons name="chevron-back" size={18} color={colors.text2} />
@@ -177,6 +179,7 @@ export function TimePickerModal({
 }) {
   const [hour, setHour] = useState('09');
   const [minute, setMinute] = useState('00');
+  const insets = useSafeAreaInsets();
   const hourRef = useRef<ScrollViewInstance>(null);
   const minuteRef = useRef<ScrollViewInstance>(null);
 
@@ -196,7 +199,7 @@ export function TimePickerModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.modal}>
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
           <Row style={styles.timeHeader}>
             <T variant="h2">Select time</T>
             <T variant="h2" style={{ color: colors.brand }}>

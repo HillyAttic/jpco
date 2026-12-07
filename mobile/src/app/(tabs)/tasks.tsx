@@ -18,7 +18,7 @@ import {
 import { AlertsButton } from '@/components/alerts-button';
 import { TaskFormModal } from '@/components/task-form';
 import { useAccess } from '@/hooks/use-access';
-import { api } from '@/lib/api';
+import { api, peekCache } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { colors, fonts } from '@/lib/theme';
 import type { Task } from '@/lib/types';
@@ -29,24 +29,31 @@ type Filter = (typeof FILTERS)[number];
 const DATE_FILTERS = ['Any date', 'Today', 'Next 7 days', 'Overdue'] as const;
 type DateFilter = (typeof DATE_FILTERS)[number];
 
+const TASKS_PATH = '/api/tasks?limit=200';
+const NAMES_PATH = '/api/users/names';
+
 export default function Tasks() {
   const router = useRouter();
   const { isManager } = useAccess();
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [names, setNames] = useState<Record<string, string>>({});
+  const [tasks, setTasks] = useState<Task[]>(() => peekCache<Task[]>(TASKS_PATH) ?? []);
+  const [names, setNames] = useState<Record<string, string>>(
+    () => peekCache<Record<string, string>>(NAMES_PATH) ?? {}
+  );
   const [filter, setFilter] = useState<Filter>('Pending');
   const [dateFilter, setDateFilter] = useState<DateFilter>('Any date');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => peekCache(TASKS_PATH) === undefined);
   const [refreshing, setRefreshing] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    const cached = peekCache<Task[]>(TASKS_PATH);
+    if (cached) setTasks(cached);
     try {
       setError(null);
       const [data, nameMap] = await Promise.all([
-        api.get<Task[]>('/api/tasks?limit=200'),
-        api.get<Record<string, string>>('/api/users/names').catch(() => ({})),
+        api.get<Task[]>(TASKS_PATH),
+        api.get<Record<string, string>>(NAMES_PATH).catch(() => ({})),
       ]);
       setTasks(Array.isArray(data) ? data : []);
       setNames(nameMap ?? {});

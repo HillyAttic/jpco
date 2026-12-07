@@ -13,6 +13,8 @@ import {
 
 import { AlertsButton } from '@/components/alerts-button';
 import { Badge, Button, Card, Input, Row, Screen, ScreenHeader, T } from '@/components/ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { useSession } from '@/contexts/auth';
 import { API_URL, api } from '@/lib/api';
 import { colors, fonts, shadow } from '@/lib/theme';
@@ -25,6 +27,7 @@ interface Draft {
 }
 
 export default function Profile() {
+  const insets = useSafeAreaInsets();
   const { session, signOut, reloadProfile } = useSession();
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -227,7 +230,7 @@ export default function Profile() {
           style={styles.modal}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <Pressable style={styles.backdrop} onPress={() => setDraft(null)} />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
             <View style={styles.grabber} />
             <Row style={styles.sheetHeader}>
               <View style={{ flex: 1, gap: 2 }}>

@@ -35,6 +35,7 @@ export default function FeatureScreen() {
   const { key } = useLocalSearchParams<{ key: string }>();
   const { can, uid, role } = useAccess();
   const feature = key ? FEATURES[key as FeatureKey] : undefined;
+  const singular = feature ? (feature.singular ?? feature.title.replace(/s$/, '')) : '';
   const manage = feature?.manage;
   const allowed = feature ? can(feature.key) : false;
 
@@ -297,7 +298,7 @@ export default function FeatureScreen() {
         <Row style={{ gap: 8 }}>
           {manage && canCreate ? (
             <Button
-              title={`New ${feature.title.replace(/s$/, '')}`}
+              title={`New ${singular}`}
               onPress={openCreate}
               style={{ flex: 1 }}
             />
@@ -382,7 +383,7 @@ export default function FeatureScreen() {
           <View style={styles.sheet}>
             <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
               <T variant="h2">
-                {editing ? `Edit ${feature.title.replace(/s$/, '')}` : `New ${feature.title.replace(/s$/, '')}`}
+                {editing ? `Edit ${singular}` : `New ${singular}`}
               </T>
               <Pressable onPress={() => setEditing(undefined)} hitSlop={8}>
                 <Ionicons name="close" size={22} color={colors.muted} />
