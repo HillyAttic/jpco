@@ -14,7 +14,8 @@ import { authenticatedFetch } from '@/lib/api-client';
 import { SalarySlipPreview } from '@/components/payroll/SalarySlipPreview';
 import { EditSalarySlipModal } from '@/components/payroll/EditSalarySlipModal';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Download } from 'lucide-react';
+import { generateSalarySlipPDF } from '@/components/payroll/SalarySlipPDF';
 import dynamic from 'next/dynamic';
 
 // Lazy load the attendance calendar modal
@@ -64,6 +65,7 @@ export function GenerateSlipsPanel({ settings, onGenerationComplete, onNavigateT
   const [cleaning, setCleaning] = useState(false);
   const [cleaningSlipId, setCleaningSlipId] = useState<string | null>(null);
   const [previewSlip, setPreviewSlip] = useState<EmployeeSalary | null>(null);
+  const [downloadingSlipId, setDownloadingSlipId] = useState<string | null>(null);
   const [editSlip, setEditSlip] = useState<EmployeeSalary | null>(null);
   const [editLoading, setEditLoading] = useState(false);
   const [templates, setTemplates] = useState<SalarySlipTemplate[]>([]);
@@ -448,8 +450,9 @@ export function GenerateSlipsPanel({ settings, onGenerationComplete, onNavigateT
     }
   };
 
-  const handlePreview = async (employee: EmployeeWithCalculation) => {
-    if (!employee.calculation || !settings) return;
+  // Build the same issued slip for both Preview and Download.
+  const buildSlipFromEmployee = async (employee: EmployeeWithCalculation): Promise<EmployeeSalary | null> => {
+    if (!employee.calculation || !settings) return null;
 
     // Build slip from live calculation (always use fresh attendance data)
     const slip: EmployeeSalary = {
@@ -497,7 +500,35 @@ export function GenerateSlipsPanel({ settings, onGenerationComplete, onNavigateT
       console.error('Failed to check for existing slip:', error);
     }
 
-    setPreviewSlip(slip);
+    return slip;
+  };
+
+  const handlePreview = async (employee: EmployeeWithCalculation) => {
+    const slip = await buildSlipFromEmployee(employee);
+    if (slip) setPreviewSlip(slip);
+  };
+
+  const downloadSlip = async (slip: EmployeeSalary) => {
+    if (!settings || downloadingSlipId) return;
+    setDownloadingSlipId(slip.employeeId);
+    try {
+      await generateSalarySlipPDF(slip, settings, templates.find(t => t.id === selectedTemplateId) ?? null);
+      toast.success(`Salary slip downloaded for ${slip.name}`);
+    } catch (error) {
+      console.error('Failed to generate salary slip PDF:', error);
+      toast.error(`Failed to generate salary slip for ${slip.name}`);
+    } finally {
+      setDownloadingSlipId(null);
+    }
+  };
+
+  const handleDownload = async (employee: EmployeeWithCalculation) => {
+    if (!employee.calculation) {
+      toast.error(`Calculate salary for ${employee.name} before downloading.`);
+      return;
+    }
+    const slip = await buildSlipFromEmployee(employee);
+    if (slip) await downloadSlip(slip);
   };
 
   const handleEdit = async (employee: EmployeeWithCalculation) => {
@@ -1166,6 +1197,15 @@ export function GenerateSlipsPanel({ settings, onGenerationComplete, onNavigateT
                         Preview
                       </Button>
                       <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => handleDownload(employee)}
+                        disabled={!employee.calculation || employee.loading || !!downloadingSlipId}
+                      >
+                        <Download className="h-4 w-4 mr-1" />
+                        {downloadingSlipId === employee.id ? 'Downloading...' : 'Download'}
+                      </Button>
+                      <Button
                         variant={employee.slipId ? 'destructive' : 'outline'}
                         size="sm"
                         onClick={() => handleDeleteSingleSlip(employee)}
@@ -1243,6 +1283,23 @@ export function GenerateSlipsPanel({ settings, onGenerationComplete, onNavigateT
                 settings={settings}
                 template={templates.find((t) => t.id === selectedTemplateId) ?? null}
               />
+              <div className="flex justify-end gap-2 mt-4">
+                <Button
+                  variant="outline"
+                  onClick={() => setPreviewSlip(null)}
+                  className="w-full sm:w-auto"
+                >
+                  Close
+                </Button>
+                <Button
+                  onClick={() => downloadSlip(previewSlip)}
+                  loading={downloadingSlipId === previewSlip.employeeId}
+                  className="w-full sm:w-auto"
+                >
+                  <Download className="h-4 w-4 mr-1" />
+                  Download PDF
+                </Button>
+              </div>
             </div>
           )}
         </DialogContent>
