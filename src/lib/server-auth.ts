@@ -79,9 +79,9 @@ export async function logActivity(
     else if ((!prev || prev.authTime !== authTime) && loggedSessions.get(sessionKey) !== authTime) {
       type = 'login';
       loggedSessions.set(sessionKey, authTime);
-    } else if (prev.ip !== meta.ip) type = 'ip_change';
+    } else if (!prev || prev.ip !== meta.ip) type = 'ip_change';
     // Attendance calls are always logged: they prove which device / IP clocked the account in
-    else if (now - prev.ts > ACTIVITY_TTL) type = 'activity';
+    else if (prev && now - prev.ts > ACTIVITY_TTL) type = 'activity';
     if (!type) return;
 
     seenDevices.set(key, { ts: now, ip: meta.ip, authTime });
