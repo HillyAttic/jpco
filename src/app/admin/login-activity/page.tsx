@@ -31,6 +31,7 @@ type UserSummary = {
   logins: number;
   failedLogins: number;
   devices: string[];
+  deviceIds: string[];
   ips: string[];
   lastSeen: string;
   flagged: boolean;
@@ -75,15 +76,21 @@ function toDateInput(d: Date) {
 
 function summarize(events: EventRow[]): UserSummary[] {
   const users = new Map<string, UserSummary>();
+  const seen = new Set<string>();
   for (const e of events) {
-    if (!e.uid) continue;
+    if (!e.uid || seen.has(e.id)) continue;
+    seen.add(e.id);
     let u = users.get(e.uid);
     if (!u) {
-      u = { key: e.uid, uid: e.uid, email: e.email || e.uid, name: e.name || '', role: e.role || '', logins: 0, failedLogins: 0, devices: [], ips: [], lastSeen: '', flagged: false, recorded: true };
+      u = { key: e.uid, uid: e.uid, email: e.email || e.uid, name: e.name || '', role: e.role || '', logins: 0, failedLogins: 0, devices: [], deviceIds: [], ips: [], lastSeen: '', flagged: false, recorded: true };
       users.set(e.uid, u);
     }
     if (e.type === 'login') u.logins++;
-    if (e.userAgent && !u.devices.includes(e.userAgent)) u.devices.push(e.userAgent);
+    if (e.deviceId && !u.deviceIds.includes(e.deviceId)) {
+      u.deviceIds.push(e.deviceId);
+      // Label the unique device by its latest browser, not by IP changes.
+      u.devices.push(e.userAgent || e.deviceId);
+    }
     if (e.ip && !u.ips.includes(e.ip)) u.ips.push(e.ip);
     if (e.timestamp && e.timestamp > u.lastSeen) u.lastSeen = e.timestamp;
   }
@@ -93,7 +100,8 @@ function summarize(events: EventRow[]): UserSummary[] {
     const u = [...users.values()].find((x) => x.email.toLowerCase() === e.email!.toLowerCase());
     if (u) u.failedLogins++;
   }
-  for (const u of users.values()) u.flagged = u.devices.length > 1 || u.ips.length > 1;
+  // IP changes are expected on mobile networks; only distinct device IDs mean devices.
+  for (const u of users.values()) u.flagged = u.deviceIds.length > 1;
   return [...users.values()];
 }
 
@@ -109,7 +117,7 @@ function mergeAccounts(summaries: UserSummary[], accounts: AccountRow[]): UserSu
     } else {
       byUid.set(a.uid, {
         key: a.uid, uid: a.uid, email: a.email, name: a.name, role: a.role, logins: 0, failedLogins: 0,
-        devices: [], ips: [], lastSeen: a.lastSignIn, flagged: false, recorded: false,
+        devices: [], deviceIds: [], ips: [], lastSeen: a.lastSignIn, flagged: false, recorded: false,
       });
     }
   }
@@ -175,10 +183,9 @@ export default function LoginActivityPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const users = mergeAccounts(summarize(events), accounts);
-  // clockEvents holds every clock row in the range; events only the newest 1000 rows.
-  // Duplicates between the two are harmless: the detectors dedupe by account/day/device.
+  // Include the separately fetched clock rows so older device IDs still count.
   const clockSource = [...events, ...clockEvents];
+  const users = mergeAccounts(summarize(clockSource), accounts);
   const clockAlerts = findClockAlerts(clockSource);
   const clockSessions = findClockSessions(clockSource);
   const visibleSessions = clockSessions.filter(
@@ -197,7 +204,7 @@ export default function LoginActivityPage() {
       <div className="mb-4 sm:mb-6">
         <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Login Activity</h1>
         <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400">
-          Every account login per device and IP, including failed attempts and clock in/out. An account used from more than one device or IP is flagged.
+          Every account login per device and IP, including failed attempts and clock in/out. An account used from more than one unique device ID is flagged; IP changes alone are not.
         </p>
       </div>
 
@@ -251,7 +258,7 @@ export default function LoginActivityPage() {
         </div>
         <div className={cardClass}>
           <div className="text-2xl font-bold text-red-600 dark:text-red-400">{flaggedCount}</div>
-          <div className="text-sm text-gray-600 dark:text-gray-400">Flagged (multiple devices / IPs)</div>
+          <div className="text-sm text-gray-600 dark:text-gray-400">Flagged (multiple device IDs)</div>
         </div>
         <button
           type="button"
@@ -385,14 +392,21 @@ export default function LoginActivityPage() {
                       <td className="px-4 py-3">
                         <div className="font-medium">{u.name || u.email}</div>
                         {u.name && <div className="text-xs text-gray-500 dark:text-gray-400">{u.email}</div>}
-                        {u.flagged && <div className="text-xs text-orange-600 dark:text-orange-300">⚠ Multiple devices/IPs</div>}
+                        {u.flagged && <div className="text-xs text-orange-600 dark:text-orange-300">⚠ Multiple devices</div>}
                       </td>
                       <td className="px-4 py-3">{u.role}</td>
                       <td className="px-4 py-3">
                         {u.recorded ? u.logins : '—'}
                         {u.failedLogins > 0 && <span className="ml-1 text-red-600 dark:text-red-400">({u.failedLogins} failed)</span>}
                       </td>
-                      <td className="px-4 py-3">{u.devices.map(deviceLabel).join(', ') || '—'}</td>
+                      <td className="px-4 py-3">
+                        {u.devices.length ? u.devices.map((device, i) => (
+                          <div key={u.deviceIds[i]}>
+                            {deviceLabel(device)}
+                            <span className="text-gray-400 dark:text-gray-500"> · #{u.deviceIds[i].slice(0, 8)}</span>
+                          </div>
+                        )) : '—'}
+                      </td>
                       <td className="px-4 py-3">{u.ips.join(', ') || '—'}</td>
                       <td className="px-4 py-3">{u.lastSeen ? new Date(u.lastSeen).toLocaleString() : '—'}</td>
                     </tr>

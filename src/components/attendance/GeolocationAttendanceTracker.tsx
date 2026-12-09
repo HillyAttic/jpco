@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useEnhancedAuth } from '@/contexts/enhanced-auth.context';
@@ -76,9 +77,10 @@ export function GeolocationAttendanceTracker() {
   // Check if we're running in a secure context (HTTPS)
   const isSecureContext = typeof window !== 'undefined' ? window.isSecureContext : true;
 
-  // Detect if user is on mobile device
+  // Landscape phones follow the browser-permission guide rather than device settings.
   const isMobileDevice = () => {
     if (typeof window === 'undefined') return false;
+    if (window.matchMedia('(orientation: landscape)').matches) return false;
     return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
   };
 
@@ -658,70 +660,6 @@ export function GeolocationAttendanceTracker() {
           {error && (
             <div className="mt-2 p-3 bg-red-50 border border-red-200 rounded-md">
               <p className="text-sm text-red-700">{error}</p>
-              
-              {/* Show permission instructions if location was denied */}
-              {permissionStatus === 'denied' && (
-                <div className="mt-3 text-left space-y-2">
-                  {/* Desktop Instructions */}
-                  {!isMobileDevice() && (
-                    <>
-                      <p className="text-xs font-semibold text-red-800">To enable location access:</p>
-                      <ol className="text-xs text-red-700 space-y-1 list-decimal pl-4">
-                        <li>Open your browser and navigate to https://jpcopanel.vercel.app/. Then, click the tune (settings) icon in the address bar.</li>
-                        <li>Find "Location" in the permissions list</li>
-                        <li>Change it from "Block" to "Allow"</li>
-                        <li>Click the "Retry" button below</li>
-                      </ol>
-                      
-                      {/* Visual reference images */}
-                      <div className="mt-3 p-2 bg-white dark:bg-gray-dark rounded border border-red-300">
-                        <p className="text-xs text-red-800 font-medium mb-2">Visual Guide:</p>
-                        <div className="space-y-2">
-                          <img 
-                            src="/images/icons/tune_icon_chrome.webp" 
-                            alt="Step 1: Click the lock icon in browser address bar"
-                            className="w-full rounded border border-gray-200 dark:border-gray-700"
-                          />
-                          <img 
-                            src="/images/icons/location_allow.jpg" 
-                            alt="Step 2: Allow location access"
-                            className="w-full rounded border border-gray-200 dark:border-gray-700"
-                          />
-                        </div>
-                      </div>
-                    </>
-                  )}
-                  
-                  {/* Mobile Instructions */}
-                  {isMobileDevice() && (
-                    <>
-                      <p className="text-xs font-semibold text-red-800">Steps to fix on mobile devices:</p>
-                      <ol className="text-xs text-red-700 space-y-1 list-decimal pl-4">                      
-                        <li>Enable location access manually on your mobile device</li>
-                        <li>Return to this page and click "Retry" below</li>
-                      </ol>
-                      <div className="mt-2 p-2 bg-yellow-50 border border-yellow-300 rounded">
-                        <p className="text-xs text-yellow-800">
-                          <strong>Note:</strong> You may need to close and reopen your app after changing settings.
-                        </p>
-                      </div>
-                    </>
-                  )}
-                  
-                  <Button
-                    onClick={() => {
-                      setError('');
-                      checkLocationPermission();
-                    }}
-                    variant="outline"
-                    size="sm"
-                    className="w-full mt-2"
-                  >
-                    <RotateCcw className="mr-2 h-3 w-3" />
-                    Retry
-                  </Button>
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -822,17 +760,22 @@ export function GeolocationAttendanceTracker() {
       </CardContent>
 
       {/* Persistent Location Denied Modal */}
-      {showLocationDeniedModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full shadow-xl">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="bg-red-100 dark:bg-red-900/30 p-3 rounded-full">
+      {showLocationDeniedModal && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[10000] flex items-center justify-center overflow-y-auto bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="location-required-title"
+        >
+          <div className="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-lg bg-white p-4 [@media(orientation:landscape)]:max-w-2xl [@media(orientation:landscape)]:p-4 sm:p-6 dark:bg-gray-800">
+            <div className="mb-4 flex items-center gap-3">
+              <div className="rounded-full bg-red-100 p-3 dark:bg-red-900/30">
                 <MapPin className="h-6 w-6 text-red-600" />
               </div>
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white">Location Access Required</h3>
+              <h3 id="location-required-title" className="text-xl font-bold text-gray-900 dark:text-white">Location Access Required</h3>
             </div>
             
-            <div className="space-y-4 mb-6">
+            <div className="space-y-4 mb-6 [@media(orientation:landscape)]:mb-4">
               <p className="text-gray-700 dark:text-gray-300">
                 To use attendance tracking, you need to enable location access.
               </p>
@@ -858,28 +801,30 @@ export function GeolocationAttendanceTracker() {
               
               {/* Desktop Instructions */}
               {!isMobileDevice() && (
-                <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg border border-blue-200 dark:border-blue-800">
-                  <p className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-2">
-                    💻 Desktop Browser Instructions:
-                  </p>
-                  <ol className="text-sm text-blue-800 dark:text-blue-200 space-y-2 list-decimal pl-4">
-                    <li>Click the tune (settings) icon in your browser's address bar</li>
-                    <li>Find "Location" in the permissions list</li>
-                    <li>Change it from "Block" to "Allow"</li>
-                    <li>Click "I've Enabled Location" below</li>
-                  </ol>
-                  
+                <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 p-3 [@media(orientation:landscape)]:grid [@media(orientation:landscape)]:grid-cols-2 [@media(orientation:landscape)]:gap-4 sm:p-4 dark:border-blue-800">
+                  <div>
+                    <p className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-2 [@media(orientation:landscape)]:mb-0">
+                      💻 Desktop Browser Instructions:
+                    </p>
+                    <ol className="text-sm text-blue-800 dark:text-blue-200 space-y-2 list-decimal pl-4">
+                      <li>Click the tune (settings) icon in your browser's address bar</li>
+                      <li>Find "Location" in the permissions list</li>
+                      <li>Change it from "Block" to "Allow"</li>
+                      <li>Click "I've Enabled Location" below</li>
+                    </ol>
+                  </div>
+
                   {/* Visual reference images */}
-                  <div className="mt-3 p-2 bg-white dark:bg-gray-900 rounded border border-blue-300 dark:border-blue-700">
+                  <div className="mt-3 p-2 bg-white dark:bg-gray-900 rounded border border-blue-300 dark:border-blue-700 [@media(orientation:landscape)]:mt-0">
                     <p className="text-xs text-blue-900 dark:text-blue-100 font-medium mb-2">Visual Guide:</p>
-                    <div className="space-y-2">
-                      <img 
-                        src="/images/icons/tune_icon_chrome.webp" 
+                    <div className="grid grid-cols-2 gap-2">
+                      <img
+                        src="/images/icons/tune_icon_chrome.webp"
                         alt="Step 1: Click the lock icon in browser address bar"
                         className="w-full rounded border border-gray-200 dark:border-gray-700"
                       />
-                      <img 
-                        src="/images/icons/location_allow.jpg" 
+                      <img
+                        src="/images/icons/location_allow.jpg"
                         alt="Step 2: Allow location access"
                         className="w-full rounded border border-gray-200 dark:border-gray-700"
                       />
@@ -916,7 +861,8 @@ export function GeolocationAttendanceTracker() {
               </Button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </Card>
   );
