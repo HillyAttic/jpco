@@ -4,7 +4,8 @@ import { ErrorResponses } from '@/lib/api-error-handler';
 
 /**
  * GET /api/admin/login-activity?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD
- * Admin only. Defaults to the last 7 days. Returns at most 1000 newest events.
+ * Admin only. Defaults to the last 7 days. Returns at most 1000 newest events,
+ * plus every clock in/out event in the range (up to 5000) for the device alerts.
  */
 export const GET = withAdminAuth(async (request: NextRequest) => {
   const params = new URL(request.url).searchParams;
@@ -28,7 +29,7 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
       .limit(1000)
       .get();
 
-    const events = snapshot.docs.map((doc) => {
+    const toEvent = (doc: any) => {
       const d: any = doc.data();
       return {
         id: doc.id,
@@ -43,7 +44,26 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
         errorCode: d.errorCode,
         timestamp: d.timestamp?.toDate ? d.timestamp.toDate().toISOString() : null,
       };
-    });
+    };
+
+    const events = snapshot.docs.map(toEvent);
+
+    // Activity rows are logged every few minutes and crowd clock events out of the
+    // newest-1000 window, hiding older dates from the device alerts. Query them apart.
+    let clockEvents: ReturnType<typeof toEvent>[] = [];
+    try {
+      const clockSnapshot = await adminDb.collection('login_activity')
+        .where('type', 'in', ['clock_in', 'clock_out'])
+        .where('timestamp', '>=', start)
+        .where('timestamp', '<=', end)
+        .orderBy('timestamp', 'desc')
+        .limit(5000)
+        .get();
+      clockEvents = clockSnapshot.docs.map(toEvent);
+    } catch (error) {
+      // Missing composite index (type + timestamp) falls back to the old newest-1000 view
+      console.error('login activity: clock query failed:', error);
+    }
 
     // Every sign-in (web, PWA, mobile) updates Firebase Auth's lastSignInTime,
     // so listing Auth users surfaces accounts that have no audit rows yet.
@@ -73,7 +93,7 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
     // One batched read covers every account and every uid seen in the events.
     const profiles = new Map<string, { name: string; role: string }>();
     try {
-      const uids = [...new Set([...events.map((e) => e.uid), ...accounts.map((a) => a.uid)].filter(Boolean))] as string[];
+      const uids = [...new Set([...events.map((e) => e.uid), ...clockEvents.map((e) => e.uid), ...accounts.map((a) => a.uid)].filter(Boolean))] as string[];
       for (let i = 0; i < uids.length; i += 500) {
         const refs = uids.slice(i, i + 500).map((uid) => adminDb.collection('users').doc(uid));
         for (const doc of await adminDb.getAll(...refs)) {
@@ -88,13 +108,19 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
     }
 
     const eventsWithNames = events.map((e) => ({ ...e, name: (e.uid && profiles.get(e.uid)?.name) || '' }));
+    const clockEventsWithNames = clockEvents.map((e) => ({ ...e, name: (e.uid && profiles.get(e.uid)?.name) || '' }));
     const accountsWithNames = accounts.map((a) => ({
       ...a,
       name: profiles.get(a.uid)?.name || '',
       role: profiles.get(a.uid)?.role || a.role,
     }));
 
-    return NextResponse.json({ events: eventsWithNames, accounts: accountsWithNames, truncated: events.length === 1000 });
+    return NextResponse.json({
+      events: eventsWithNames,
+      clockEvents: clockEventsWithNames,
+      accounts: accountsWithNames,
+      truncated: events.length === 1000,
+    });
   } catch (error) {
     console.error('login activity fetch error:', error);
     return NextResponse.json({ error: 'Failed to load login activity' }, { status: 500 });

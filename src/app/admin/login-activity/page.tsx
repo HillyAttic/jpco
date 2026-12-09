@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
+import * as Dialog from '@radix-ui/react-dialog';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { deviceLabel } from '@/lib/device-label';
 import { findClockAlerts, findClockSessions, type ClockMark } from '@/lib/clock-alerts';
@@ -132,6 +133,7 @@ function ClockMarkCell({ mark }: { mark: ClockMark | null }) {
 
 export default function LoginActivityPage() {
   const [events, setEvents] = useState<EventRow[]>([]);
+  const [clockEvents, setClockEvents] = useState<EventRow[]>([]);
   const [accounts, setAccounts] = useState<AccountRow[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -139,6 +141,7 @@ export default function LoginActivityPage() {
   const [to, setTo] = useState('');
   const [email, setEmail] = useState('');
   const [uidFilter, setUidFilter] = useState('all');
+  const [failedModalOpen, setFailedModalOpen] = useState(false);
 
   const load = async (f = from, t = to) => {
     const params = new URLSearchParams();
@@ -151,6 +154,7 @@ export default function LoginActivityPage() {
       if (!response.ok) throw new Error(`API error (${response.status})`);
       const data = await response.json();
       setEvents(data.events || []);
+      setClockEvents(data.clockEvents || []);
       setAccounts(data.accounts || []);
       setTruncated(!!data.truncated);
     } catch (error) {
@@ -172,14 +176,20 @@ export default function LoginActivityPage() {
   }, []);
 
   const users = mergeAccounts(summarize(events), accounts);
-  const clockAlerts = findClockAlerts(events);
-  const clockSessions = findClockSessions(events);
+  // clockEvents holds every clock row in the range; events only the newest 1000 rows.
+  // Duplicates between the two are harmless: the detectors dedupe by account/day/device.
+  const clockSource = [...events, ...clockEvents];
+  const clockAlerts = findClockAlerts(clockSource);
+  const clockSessions = findClockSessions(clockSource);
   const visibleSessions = clockSessions.filter(
     (s) =>
       (uidFilter === 'all' || s.uid === uidFilter) &&
       (!email || s.email.toLowerCase().includes(email.toLowerCase()) || s.account.toLowerCase().includes(email.toLowerCase()))
   );
-  const visible = events.filter((e) => (uidFilter === 'all' || e.uid === uidFilter) && (!email || (e.email || '').toLowerCase().includes(email.toLowerCase())));
+  const visible = events.filter(
+    (e) => (uidFilter === 'all' || e.uid === uidFilter) && (!email || (e.email || '').toLowerCase().includes(email.toLowerCase()))
+  );
+  const failedLogins = visible.filter((e) => e.type === 'login_failed');
   const flaggedCount = users.filter((u) => u.flagged).length;
 
   return (
@@ -243,10 +253,15 @@ export default function LoginActivityPage() {
           <div className="text-2xl font-bold text-red-600 dark:text-red-400">{flaggedCount}</div>
           <div className="text-sm text-gray-600 dark:text-gray-400">Flagged (multiple devices / IPs)</div>
         </div>
-        <div className={cardClass}>
-          <div className="text-2xl font-bold text-orange-600 dark:text-orange-400">{events.filter((e) => e.type === 'login_failed').length}</div>
+        <button
+          type="button"
+          onClick={() => setFailedModalOpen(true)}
+          className={`${cardClass} text-left transition cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700`}
+        >
+          <div className="text-2xl font-bold text-orange-600 dark:text-orange-400">{failedLogins.length}</div>
           <div className="text-sm text-gray-600 dark:text-gray-400">Failed login attempts</div>
-        </div>
+          <div className="text-xs text-orange-600 dark:text-orange-400 mt-1">Click to view attempts</div>
+        </button>
       </div>
 
       {loading ? (
@@ -425,6 +440,54 @@ export default function LoginActivityPage() {
           </div>
         </>
       )}
+
+      <Dialog.Root open={failedModalOpen} onOpenChange={setFailedModalOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-3xl max-h-[85vh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg bg-white p-6 shadow-xl dark:bg-gray-800">
+            <Dialog.Title className="text-lg font-semibold text-gray-900 dark:text-white">
+              Failed login attempts ({failedLogins.length})
+            </Dialog.Title>
+            <Dialog.Description className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              Who attempted to sign in, when, and why it failed.
+            </Dialog.Description>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm text-left text-gray-700 dark:text-gray-200">
+                <thead className="text-xs uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
+                  <tr>
+                    <th className="px-3 py-2">Time</th>
+                    <th className="px-3 py-2">Account</th>
+                    <th className="px-3 py-2">Device</th>
+                    <th className="px-3 py-2">IP</th>
+                    <th className="px-3 py-2">Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {failedLogins.map((e) => (
+                    <tr key={e.id} className="border-b border-gray-200 dark:border-gray-700">
+                      <td className="px-3 py-3 whitespace-nowrap">{e.timestamp ? new Date(e.timestamp).toLocaleString() : '—'}</td>
+                      <td className="px-3 py-3">
+                        {e.name && <div>{e.name}</div>}
+                        <div className={e.name ? 'text-xs text-gray-500 dark:text-gray-400' : ''}>{e.email || '—'}</div>
+                      </td>
+                      <td className="px-3 py-3" title={e.userAgent || undefined}>
+                        {deviceLabel(e.userAgent)}
+                        {e.deviceId && <span className="text-gray-400 dark:text-gray-500"> · #{e.deviceId.slice(0, 8)}</span>}
+                      </td>
+                      <td className="px-3 py-3">{e.ip || '—'}</td>
+                      <td className="px-3 py-3 text-red-600 dark:text-red-400">{e.errorCode || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {failedLogins.length === 0 && <p className="py-8 text-center text-gray-500 dark:text-gray-400">No failed login attempts in this range.</p>}
+            </div>
+            <Dialog.Close className="mt-5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
+              Close
+            </Dialog.Close>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }
