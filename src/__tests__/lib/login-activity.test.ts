@@ -51,11 +51,25 @@ it('logs the first request from a device as a login', async () => {
   expect(add.mock.calls[0][0]).toMatchObject({ type: 'login', uid: 'u1', email: 'e@example.com', ip: '1.1.1.1', userAgent: PHONE });
 });
 
-it('logs a second device for the same account as another login', async () => {
+it('does not count a token reused on another device as another login', async () => {
   await call('/api/tasks', '1.1.1.1', PHONE);
   await call('/api/tasks', '2.2.2.2', LAPTOP);
   expect(add).toHaveBeenCalledTimes(2);
-  expect(add.mock.calls[1][0]).toMatchObject({ type: 'login', userAgent: LAPTOP });
+  expect(add.mock.calls[1][0]).toMatchObject({ type: 'ip_change', userAgent: LAPTOP });
+});
+
+it('separates devices that have the same user agent', async () => {
+  await call('/api/tasks', '1.1.1.1', PHONE, 1000, 'phone-one');
+  await call('/api/tasks', '1.1.1.1', PHONE, 2000, 'phone-two');
+  expect(add).toHaveBeenCalledTimes(2);
+  expect(add.mock.calls[1][0]).toMatchObject({ type: 'login', deviceId: 'phone-two' });
+});
+
+it('deduplicates repeated login writes for the same token', async () => {
+  await call('/api/tasks', '1.1.1.1', PHONE);
+  await call('/api/tasks', '1.1.1.1', LAPTOP);
+  expect(add).toHaveBeenCalledTimes(1);
+  expect(add.mock.calls[0][0].type).toBe('login');
 });
 
 it('logs a new sign-in on a known device, and an IP change', async () => {

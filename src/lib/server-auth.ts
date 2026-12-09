@@ -30,9 +30,14 @@ export function invalidateProfileCache(uid: string): void {
   USER_PROFILE_CACHE.delete(uid);
 }
 
-// Per-device memory of who was seen on this server instance: key = uid|userAgent
+// Per-device memory of who was seen on this server instance: key = uid|deviceId|userAgent.
+// The device ID stops two phones with the same browser user agent sharing login state.
 const seenDevices = new Map<string, { ts: number; ip: string | null; authTime: number }>();
 const ACTIVITY_TTL = 10 * 60 * 1000;
+// Login rows can be repeated by concurrent requests or another server instance.
+// Remember their stable token timestamp so one sign-in is not counted twice.
+const loggedSessions = new Map<string, number>();
+const SESSION_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 /** IP, user agent and (when the client sends one) device id of the caller. */
 export function requestMeta(request: NextRequest) {
@@ -47,9 +52,9 @@ export function requestMeta(request: NextRequest) {
 /**
  * Audit trail of which account was used from which device / IP.
  * Runs on every verified request; a row is written only on a new login session,
- * a device not seen before, an IP change, or once per ACTIVITY_TTL per device.
- * ponytail: state is in-memory, so each server instance logs a device once more
- * and IP flips inside the TTL are missed — move to a Firestore/Redis map if needed.
+ * a sign-in session, an IP change, or once per ACTIVITY_TTL per device.
+ * ponytail: dedupe state is per-instance, so another server instance can still log
+ * a duplicate session — use Firestore/Redis if exact cross-instance counts are needed.
  */
 export async function logActivity(
   request: NextRequest,
@@ -60,16 +65,21 @@ export async function logActivity(
 ) {
   try {
     const meta = requestMeta(request);
-    const key = `${uid}|${meta.userAgent}`;
+    // Legacy clients send no device ID; keep their original device identity.
+    const key = `${uid}|${meta.deviceId || meta.userAgent}`;
     const prev = seenDevices.get(key);
     const now = Date.now();
+    const sessionKey = `${uid}|${authTime}`;
+    for (const [k, ts] of loggedSessions) if (now - ts > SESSION_CACHE_TTL) loggedSessions.delete(k);
 
     let type: 'login' | 'ip_change' | 'activity' | 'clock_in' | 'clock_out' | null = null;
     const path = request.nextUrl.pathname;
     if (path.startsWith('/api/attendance/clock-in')) type = 'clock_in';
     else if (path.startsWith('/api/attendance/clock-out')) type = 'clock_out';
-    else if (!prev || prev.authTime !== authTime) type = 'login';
-    else if (prev.ip !== meta.ip) type = 'ip_change';
+    else if ((!prev || prev.authTime !== authTime) && loggedSessions.get(sessionKey) !== authTime) {
+      type = 'login';
+      loggedSessions.set(sessionKey, authTime);
+    } else if (prev.ip !== meta.ip) type = 'ip_change';
     // Attendance calls are always logged: they prove which device / IP clocked the account in
     else if (now - prev.ts > ACTIVITY_TTL) type = 'activity';
     if (!type) return;

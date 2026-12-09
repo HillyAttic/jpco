@@ -17,6 +17,7 @@ type EventRow = {
   ip: string | null;
   userAgent: string | null;
   deviceId?: string | null;
+  authTime?: number | null;
   path?: string;
   errorCode?: string;
   timestamp: string | null;
@@ -74,9 +75,10 @@ function toDateInput(d: Date) {
   return d.toISOString().slice(0, 10);
 }
 
-function summarize(events: EventRow[]): UserSummary[] {
+export function summarize(events: EventRow[]): UserSummary[] {
   const users = new Map<string, UserSummary>();
   const seen = new Set<string>();
+  const loginKeys = new Set<string>();
   for (const e of events) {
     if (!e.uid || seen.has(e.id)) continue;
     seen.add(e.id);
@@ -85,11 +87,16 @@ function summarize(events: EventRow[]): UserSummary[] {
       u = { key: e.uid, uid: e.uid, email: e.email || e.uid, name: e.name || '', role: e.role || '', logins: 0, failedLogins: 0, devices: [], deviceIds: [], ips: [], lastSeen: '', flagged: false, recorded: true };
       users.set(e.uid, u);
     }
-    if (e.type === 'login') u.logins++;
+    // Repeated API calls and server restarts can log the same sign-in more than once.
+    const loginKey = e.type === 'login' && e.authTime != null ? `${e.uid}|${e.authTime}` : null;
+    if (e.type === 'login' && !loginKeys.has(loginKey ?? e.id)) {
+      u.logins++;
+      if (loginKey) loginKeys.add(loginKey);
+    }
+    // Key labels by device ID so two devices with the same user agent stay separate.
     if (e.deviceId && !u.deviceIds.includes(e.deviceId)) {
       u.deviceIds.push(e.deviceId);
-      // Label the unique device by its latest browser, not by IP changes.
-      u.devices.push(e.userAgent || e.deviceId);
+      u.devices.push(`${deviceLabel(e.userAgent)} · #${e.deviceId.slice(0, 8)}`);
     }
     if (e.ip && !u.ips.includes(e.ip)) u.ips.push(e.ip);
     if (e.timestamp && e.timestamp > u.lastSeen) u.lastSeen = e.timestamp;
@@ -200,7 +207,7 @@ export default function LoginActivityPage() {
   const flaggedCount = users.filter((u) => u.flagged).length;
 
   return (
-    <div className="p-3 sm:p-6 max-w-7xl mx-auto">
+    <div>
       <div className="mb-4 sm:mb-6">
         <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Login Activity</h1>
         <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400">
@@ -318,52 +325,56 @@ export default function LoginActivityPage() {
             )}
           </div>
 
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">Clock in / out by device</h2>
-          <div className={`${cardClass} p-0 overflow-x-auto mb-6`}>
-            {visibleSessions.length === 0 ? (
-              <p className="p-8 text-center text-gray-500 dark:text-gray-400">No clock in/out events in this range.</p>
-            ) : (
-              <table className="w-full text-sm text-left text-gray-700 dark:text-gray-200">
-                <thead className="text-xs uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
-                  <tr>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">Account</th>
-                    <th className="px-4 py-3">Clock in</th>
-                    <th className="px-4 py-3">Clock out</th>
-                    <th className="px-4 py-3">Device match</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleSessions.map((s) => (
-                    <tr key={`${s.uid}-${s.date}`} className="border-b border-gray-200 dark:border-gray-700">
-                      <td className="px-4 py-3 whitespace-nowrap">{s.date}</td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium">{s.account}</div>
-                        {s.email && s.email !== s.account && (
-                          <div className="text-xs text-gray-500 dark:text-gray-400">{s.email}</div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3"><ClockMarkCell mark={s.clockIn} /></td>
-                      <td className="px-4 py-3"><ClockMarkCell mark={s.clockOut} /></td>
-                      <td className="px-4 py-3">
-                        {s.mismatch ? (
-                          <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300">
-                            Different devices
-                          </span>
-                        ) : s.clockIn && s.clockOut ? (
-                          <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">
-                            Same device
-                          </span>
-                        ) : (
-                          <span className="text-gray-400 dark:text-gray-500">Incomplete</span>
-                        )}
-                      </td>
+          <details className="mb-6">
+            <summary className="text-lg font-semibold text-gray-900 dark:text-white mb-3 cursor-pointer">
+              Clock in / out by device
+            </summary>
+            <div className={`${cardClass} p-0 overflow-x-auto`}>
+              {visibleSessions.length === 0 ? (
+                <p className="p-8 text-center text-gray-500 dark:text-gray-400">No clock in/out events in this range.</p>
+              ) : (
+                <table className="w-full text-sm text-left text-gray-700 dark:text-gray-200">
+                  <thead className="text-xs uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
+                    <tr>
+                      <th className="px-4 py-3">Date</th>
+                      <th className="px-4 py-3">Account</th>
+                      <th className="px-4 py-3">Clock in</th>
+                      <th className="px-4 py-3">Clock out</th>
+                      <th className="px-4 py-3">Device match</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+                  </thead>
+                  <tbody>
+                    {visibleSessions.map((s) => (
+                      <tr key={`${s.uid}-${s.date}`} className="border-b border-gray-200 dark:border-gray-700">
+                        <td className="px-4 py-3 whitespace-nowrap">{s.date}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{s.account}</div>
+                          {s.email && s.email !== s.account && (
+                            <div className="text-xs text-gray-500 dark:text-gray-400">{s.email}</div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3"><ClockMarkCell mark={s.clockIn} /></td>
+                        <td className="px-4 py-3"><ClockMarkCell mark={s.clockOut} /></td>
+                        <td className="px-4 py-3">
+                          {s.mismatch ? (
+                            <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300">
+                              Different devices
+                            </span>
+                          ) : s.clockIn && s.clockOut ? (
+                            <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">
+                              Same device
+                            </span>
+                          ) : (
+                            <span className="text-gray-400 dark:text-gray-500">Incomplete</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </details>
 
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">Accounts</h2>
           <div className={`${cardClass} p-0 overflow-x-auto mb-6`}>
@@ -402,8 +413,7 @@ export default function LoginActivityPage() {
                       <td className="px-4 py-3">
                         {u.devices.length ? u.devices.map((device, i) => (
                           <div key={u.deviceIds[i]}>
-                            {deviceLabel(device)}
-                            <span className="text-gray-400 dark:text-gray-500"> · #{u.deviceIds[i].slice(0, 8)}</span>
+                            {device}
                           </div>
                         )) : '—'}
                       </td>
