@@ -954,7 +954,7 @@ export default function UpdateSchedulePage() {
               <h3 className="text-lg font-bold text-gray-900 dark:text-white">Assigned Task</h3>
               <button
                 onClick={() => { setSelectedNonRecurringTask(null); closeModal(); }}
-                className="text-gray-500 hover:text-gray-700"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gray-300 bg-gray-100 text-gray-600 shadow-sm transition-colors hover:bg-gray-200 hover:text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
               >
                 <XMarkIcon className="w-5 h-5" />
               </button>
@@ -1011,7 +1011,7 @@ export default function UpdateSchedulePage() {
               <h3 className="text-lg font-bold text-gray-900 dark:text-white">Task Options</h3>
               <button
                 onClick={handleCloseTaskActionMenu}
-                className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gray-300 bg-gray-100 text-gray-600 shadow-sm transition-colors hover:bg-gray-200 hover:text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
               >
                 <XMarkIcon className="w-5 h-5" />
               </button>
@@ -1078,7 +1078,7 @@ export default function UpdateSchedulePage() {
               <h3 className="text-lg font-bold text-gray-900 dark:text-white">Task Details</h3>
               <button
                 onClick={handleCloseTaskViewModal}
-                className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gray-300 bg-gray-100 text-gray-600 shadow-sm transition-colors hover:bg-gray-200 hover:text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
               >
                 <XMarkIcon className="w-5 h-5" />
               </button>
@@ -1203,7 +1203,7 @@ export default function UpdateSchedulePage() {
                 </button>
                 <button
                   onClick={handleCloseTaskTable}
-                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors flex-shrink-0"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gray-300 bg-gray-100 text-gray-600 shadow-sm transition-colors hover:bg-gray-200 hover:text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
                 >
                   <XMarkIcon className="w-5 h-5" />
                 </button>

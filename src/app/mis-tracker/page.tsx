@@ -12,6 +12,9 @@ import { FileVerificationReport, isFileVerificationForm } from '@/components/for
 import type { FormSubmission, FormTemplate } from '@/types/form.types';
 import { useModal } from '@/contexts/modal-context';
 
+/** Form shown when no ?formId= is present (Hero Fincorp Daily Monitoring Report) */
+const DEFAULT_FORM_ID = '16w5wxypbnTOwwvXr2JU';
+
 export default function MISTrackerPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -112,6 +115,9 @@ export default function MISTrackerPage() {
       if (formIdFromUrl && filteredForms.some((f: FormTemplate) => f.id === formIdFromUrl)) {
         // URL param is valid (and user has access to it)
         formToDisplay = formIdFromUrl;
+      } else if (filteredForms.some((f: FormTemplate) => f.id === DEFAULT_FORM_ID)) {
+        // Preferred landing form (Hero Fincorp DMR)
+        formToDisplay = DEFAULT_FORM_ID;
       } else if (configData.data.dailyFormTemplateId &&
                  filteredForms.some((f: FormTemplate) => f.id === configData.data.dailyFormTemplateId)) {
         // Use MIS config default (if user has access)

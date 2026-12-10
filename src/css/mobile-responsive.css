@@ -35,23 +35,25 @@ body.modal-open header {
     padding-right: 1rem;
   }
 
-  /* Responsive text sizes */
-  h1 {
-    font-size: 1.875rem !important;
+  /* Responsive text sizes.
+     :where() keeps specificity at 0 so a heading's own Tailwind size
+     (e.g. a stat card's text-xs title) still wins on mobile. */
+  :where(h1) {
+    font-size: 1.875rem;
     /* 30px */
-    line-height: 2.25rem !important;
+    line-height: 2.25rem;
   }
 
-  h2 {
-    font-size: 1.5rem !important;
+  :where(h2) {
+    font-size: 1.5rem;
     /* 24px */
-    line-height: 2rem !important;
+    line-height: 2rem;
   }
 
-  h3 {
-    font-size: 1.25rem !important;
+  :where(h3) {
+    font-size: 1.25rem;
     /* 20px */
-    line-height: 1.75rem !important;
+    line-height: 1.75rem;
   }
 
   /* Card optimizations */
@@ -100,16 +102,16 @@ body.modal-open header {
 
 /* Small Mobile (< 375px) */
 @media (max-width: 374px) {
-  h1 {
-    font-size: 1.5rem !important;
+  :where(h1) {
+    font-size: 1.5rem;
     /* 24px */
-    line-height: 2rem !important;
+    line-height: 2rem;
   }
 
-  h2 {
-    font-size: 1.25rem !important;
+  :where(h2) {
+    font-size: 1.25rem;
     /* 20px */
-    line-height: 1.75rem !important;
+    line-height: 1.75rem;
   }
 
   .container {

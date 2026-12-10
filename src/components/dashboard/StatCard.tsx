@@ -32,10 +32,10 @@ export function StatCard({
       className={`hover:shadow-lg transition-shadow duration-200 ${onClick ? 'cursor-pointer hover:border-blue-300 dark:hover:border-blue-600' : ''}`}
       onClick={onClick}
     >
-      <CardHeader className={`flex flex-row items-center justify-between ${compact ? 'pb-1 space-y-0 px-3 pt-3 sm:px-4 sm:pt-4 md:px-5 md:pt-5 md:pb-3' : 'pb-2 px-4 pt-4 sm:px-6 sm:pt-6'}`}>
-        <CardTitle className={`${compact ? 'text-xs leading-tight flex-1 min-w-0 sm:text-xs md:text-sm md:font-normal' : 'text-xs sm:text-sm'} font-medium text-gray-500 dark:text-gray-400 pr-2`}>{title}</CardTitle>
-        <div className={`${compact ? 'p-1.5 flex-shrink-0 sm:p-2 md:p-2.5' : 'p-2'} ${iconBgColor} rounded-lg`}>
-          <div className={`${iconColor} w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6`}>{icon}</div>
+      <CardHeader className={`flex flex-row items-center justify-between gap-2 ${compact ? 'pb-1 space-y-0 px-3 pt-3 sm:px-4 sm:pt-4 md:px-5 md:pt-5 md:pb-3' : 'pb-2 px-4 pt-4 sm:px-6 sm:pt-6'}`}>
+        <CardTitle className={`${compact ? 'text-xs leading-tight flex-1 min-w-0 sm:text-xs md:text-sm md:font-normal' : 'text-xs sm:text-sm'} font-medium text-gray-500 dark:text-gray-400 break-words`}>{title}</CardTitle>
+        <div className={`${compact ? 'p-1.5 flex-shrink-0 sm:p-2 md:p-2.5' : 'p-2 flex-shrink-0'} ${iconBgColor} rounded-lg [&_svg]:h-4 [&_svg]:w-4 sm:[&_svg]:h-5 sm:[&_svg]:w-5 md:[&_svg]:h-6 md:[&_svg]:w-6`}>
+          <div className={iconColor}>{icon}</div>
         </div>
       </CardHeader>
       <CardContent className={compact ? 'pt-0 px-3 pb-3 sm:px-4 sm:pb-4 md:px-5 md:pb-5' : 'px-4 pb-4 sm:px-6 sm:pb-6'}>

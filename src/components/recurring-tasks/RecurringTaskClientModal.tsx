@@ -691,10 +691,10 @@ export function RecurringTaskClientModal({
             </button>
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-300 transition-colors flex-shrink-0"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gray-300 bg-gray-100 text-gray-600 shadow-sm transition-colors hover:bg-gray-200 hover:text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
               aria-label="Close modal"
             >
-              <XMarkIcon className="w-5 h-5 sm:w-6 sm:h-6" />
+              <XMarkIcon className="w-5 h-5" />
             </button>
           </div>
 
@@ -992,7 +992,7 @@ export function RecurringTaskClientModal({
               {/* Close button */}
               <button
                 onClick={handleRemarkSkip}
-                className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-300 transition-colors"
+                className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full border border-gray-300 bg-gray-100 text-gray-600 shadow-sm transition-colors hover:bg-gray-200 hover:text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
                 aria-label="Close dialog"
               >
                 <XMarkIcon className="w-5 h-5" />

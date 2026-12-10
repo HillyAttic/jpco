@@ -167,10 +167,11 @@ export function SpreadsheetExportModal({
           <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Export to Excel</h2>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-2xl"
-          >
+            aria-label="Close"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gray-300 bg-gray-100 text-lg leading-none text-gray-600 shadow-sm transition-colors hover:bg-gray-200 hover:text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
+            >
             ✕
-          </button>
+            </button>
         </div>
 
         {/* Content */}

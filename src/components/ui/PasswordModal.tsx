@@ -195,7 +195,7 @@ export function PasswordModal({ isOpen, onClose, onSuccess, config }: PasswordMo
             {/* Close button */}
             <button
               onClick={handleClose}
-              className="absolute top-3 right-3 text-white/70 hover:text-white transition-colors z-10"
+              className="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-full border border-white/40 bg-white/15 text-white shadow-sm backdrop-blur-sm transition-colors hover:bg-white/25"
               aria-label="Close"
             >
               <X className="h-5 w-5" />

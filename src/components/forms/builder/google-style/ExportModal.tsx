@@ -101,7 +101,8 @@ export function ExportModal({ isOpen, onClose, onExport, isExporting }: ExportMo
                 <button
                   onClick={handleClose}
                   disabled={isExporting}
-                  className="text-gray-400 hover:text-gray-600 text-2xl disabled:opacity-50"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-gray-300 bg-gray-100 text-lg leading-none text-gray-600 shadow-sm transition-colors hover:bg-gray-200 hover:text-gray-900 disabled:opacity-50"
+                  aria-label="Close"
                 >
                   ✕
                 </button>
