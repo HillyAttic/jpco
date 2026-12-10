@@ -4,6 +4,21 @@ import { onAuthStateChanged } from 'firebase/auth';
 // Cached auth promise to avoid re-subscribing
 let authReadyPromise: Promise<void> | null = null;
 
+// Android's user agent is frozen to "Android 10; K", so the model (e.g. "SM-A536E") is only
+// obtainable through UA Client Hints, which Chromium answers without a network call. iOS and
+// Firefox have no such API and return ''. Resolved once per page load.
+let deviceModelPromise: Promise<string> | null = null;
+function deviceModel(): Promise<string> {
+  deviceModelPromise ??= Promise.resolve(
+    typeof navigator === 'undefined'
+      ? undefined
+      : (navigator as any).userAgentData?.getHighEntropyValues?.(['model'])
+  )
+    .then((hints: any) => (typeof hints?.model === 'string' ? hints.model.slice(0, 64) : ''))
+    .catch(() => '');
+  return deviceModelPromise;
+}
+
 /**
  * Wait for Firebase auth to be ready using onAuthStateChanged (event-driven, not polling)
  */
@@ -58,10 +73,12 @@ export async function authenticatedFetch(
     const token = await user.getIdToken(false);
 
     // Add Authorization header
+    const model = await deviceModel();
     const headers = {
       ...options.headers,
       'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json',
+      ...(model ? { 'x-device-model': model } : {}),
     };
 
     return fetch(url, {

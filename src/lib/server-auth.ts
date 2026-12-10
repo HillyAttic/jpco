@@ -39,13 +39,15 @@ const ACTIVITY_TTL = 10 * 60 * 1000;
 const loggedSessions = new Map<string, number>();
 const SESSION_CACHE_TTL = 24 * 60 * 60 * 1000;
 
-/** IP, user agent and (when the client sends one) device id of the caller. */
+/** IP, user agent, and the device id / model the client sends (UA Client Hints). */
 export function requestMeta(request: NextRequest) {
   const deviceId = request.headers.get('x-device-id');
+  const deviceModel = request.headers.get('x-device-model');
   return {
     ip: request.headers.get('x-forwarded-for')?.split(',')[0].trim().slice(0, 64) || null,
     userAgent: request.headers.get('user-agent')?.slice(0, 300) || null,
     deviceId: deviceId && /^[A-Za-z0-9_-]{8,64}$/.test(deviceId) ? deviceId : null,
+    deviceModel: deviceModel?.replace(/[^\w .+-]/g, '').trim().slice(0, 64) || null,
   };
 }
 
@@ -97,6 +99,7 @@ export async function logActivity(
       ip: meta.ip,
       userAgent: meta.userAgent,
       deviceId: meta.deviceId,
+      deviceModel: meta.deviceModel,
       path: request.nextUrl.pathname,
       authTime,
       timestamp: new Date(),

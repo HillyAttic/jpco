@@ -17,6 +17,7 @@ export type ClockEvent = {
   name?: string | null;
   userAgent: string | null;
   deviceId?: string | null;
+  deviceModel?: string | null;
   timestamp: string | null;
 };
 
@@ -112,7 +113,7 @@ export function findClockAlerts(events: ClockEvent[]): ClockAlert[] {
 
 const mark = (e: ClockEvent): ClockMark => ({
   time: e.timestamp!,
-  device: deviceLabel(e.userAgent),
+  device: deviceLabel(e.userAgent, e.deviceModel || ''),
   deviceId: e.deviceId || null,
 });
 

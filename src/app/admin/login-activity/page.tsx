@@ -17,6 +17,7 @@ type EventRow = {
   ip: string | null;
   userAgent: string | null;
   deviceId?: string | null;
+  deviceModel?: string | null;
   authTime?: number | null;
   path?: string;
   errorCode?: string;
@@ -96,7 +97,7 @@ export function summarize(events: EventRow[]): UserSummary[] {
     // Key labels by device ID so two devices with the same user agent stay separate.
     if (e.deviceId && !u.deviceIds.includes(e.deviceId)) {
       u.deviceIds.push(e.deviceId);
-      u.devices.push(`${deviceLabel(e.userAgent)} · #${e.deviceId.slice(0, 8)}`);
+      u.devices.push(`${deviceLabel(e.userAgent, e.deviceModel || '')} · #${e.deviceId.slice(0, 8)}`);
     }
     if (e.ip && !u.ips.includes(e.ip)) u.ips.push(e.ip);
     if (e.timestamp && e.timestamp > u.lastSeen) u.lastSeen = e.timestamp;
@@ -451,7 +452,7 @@ export default function LoginActivityPage() {
                       <div className={e.name ? 'text-xs text-gray-500 dark:text-gray-400' : ''}>{e.email || '—'}</div>
                     </td>
                     <td className="px-4 py-3" title={e.userAgent || undefined}>
-                      {deviceLabel(e.userAgent)}
+                      {deviceLabel(e.userAgent, e.deviceModel || '')}
                       {e.deviceId && <span className="text-gray-400 dark:text-gray-500"> · #{e.deviceId.slice(0, 8)}</span>}
                     </td>
                     <td className="px-4 py-3">{e.ip || '—'}</td>
@@ -495,7 +496,7 @@ export default function LoginActivityPage() {
                         <div className={e.name ? 'text-xs text-gray-500 dark:text-gray-400' : ''}>{e.email || '—'}</div>
                       </td>
                       <td className="px-3 py-3" title={e.userAgent || undefined}>
-                        {deviceLabel(e.userAgent)}
+                        {deviceLabel(e.userAgent, e.deviceModel || '')}
                         {e.deviceId && <span className="text-gray-400 dark:text-gray-500"> · #{e.deviceId.slice(0, 8)}</span>}
                       </td>
                       <td className="px-3 py-3">{e.ip || '—'}</td>

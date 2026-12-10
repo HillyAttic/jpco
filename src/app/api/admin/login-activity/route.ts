@@ -40,6 +40,7 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
         ip: d.ip,
         userAgent: d.userAgent,
         deviceId: d.deviceId || null,
+        deviceModel: d.deviceModel || null,
         authTime: d.authTime ?? null,
         path: d.path,
         errorCode: d.errorCode,
