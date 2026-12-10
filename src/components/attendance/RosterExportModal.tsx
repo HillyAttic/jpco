@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { Download, FileSpreadsheet, FileText, Loader2, Calendar } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, Loader2, Calendar, Users } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useEnhancedAuth } from '@/contexts/enhanced-auth.context';
 
@@ -138,6 +138,7 @@ export function RosterExportModal({
   const [includeStats, setIncludeStats] = useState(false);
   const [excludeAdmins, setExcludeAdmins] = useState(true);
   const [excludeManagers, setExcludeManagers] = useState(false);
+  const [employeeFilter, setEmployeeFilter] = useState<string>('all');
   const [progressMsg, setProgressMsg] = useState('');
 
   React.useEffect(() => {
@@ -146,6 +147,7 @@ export function RosterExportModal({
       setSelectedYear(year);
       setStartDate(defaultStart);
       setEndDate(defaultEnd);
+      setEmployeeFilter('all');
       setProgressMsg('');
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -201,7 +203,9 @@ export function RosterExportModal({
     console.log(`[buildEmployeeAttendanceData] Fetched ${allEmployees.length} employees, ${attRecords.length} attendance records, ${leaveRecords.length} leave records`);
 
     // Filter employees based on role exclusions
-    const filteredEmployees = allEmployees.filter(emp => {
+    // A specific employee selection wins over the role exclusions
+    const filteredEmployees = allEmployees.filter((emp) => {
+      if (employeeFilter !== 'all') return emp.id === employeeFilter;
       if (excludeAdmins && emp.role?.toLowerCase() === 'admin') return false;
       if (excludeManagers && emp.role?.toLowerCase() === 'manager') return false;
       return true;
@@ -366,7 +370,7 @@ export function RosterExportModal({
   // ═══════════════════════════════════════════════════════════════════════
   // Shared data builder — used by both Excel and PDF exports
   // ═══════════════════════════════════════════════════════════════════════
-  const buildExportData = async (): Promise<{ detailRows: DetailRow[]; geocodeErrors: number }> => {
+  const buildExportData = async (): Promise<{ detailRows: DetailRow[]; geocodeErrors: number; employeeData: EmployeeAttendance[] }> => {
     const { authenticatedFetch } = await import('@/lib/api-client');
 
     console.log('[Export Debug] Starting buildExportData');
@@ -411,7 +415,9 @@ export function RosterExportModal({
     // Geocoding
     const uniqueCoords = new Map<string, { lat: number; lon: number }>();
     if (includeLocation) {
+      const exportIds = new Set(employeeAttendanceData.map((e) => e.employeeId));
       attRecords.forEach((rec) => {
+        if (!exportIds.has(rec.employeeId)) return;
         const ciLat = rec?.location?.clockIn?.latitude;
         const ciLon = rec?.location?.clockIn?.longitude;
         if (ciLat != null && ciLon != null) {
@@ -505,8 +511,14 @@ export function RosterExportModal({
       }
     }
 
-    return { detailRows, geocodeErrors };
+    return { detailRows, geocodeErrors, employeeData: employeeAttendanceData };
   };
+
+  // Filename suffix when exporting a single employee
+  const fileLabel = (employeeData: EmployeeAttendance[]) =>
+    employeeFilter !== 'all' && employeeData[0]
+      ? `_${employeeData[0].employeeName.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '')}`
+      : '';
 
   // ═══════════════════════════════════════════════════════════════════════
   // Excel export
@@ -572,7 +584,7 @@ export function RosterExportModal({
     }
 
     const period = startDate === endDate ? startDate : `${startDate}_to_${endDate}`;
-    XLSX.writeFile(wb, `Attendance_Roster_${period}.xlsx`);
+    XLSX.writeFile(wb, `Attendance_Roster_${period}${fileLabel(employeeData)}.xlsx`);
   };
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -594,7 +606,13 @@ export function RosterExportModal({
     const formattedEnd = new Date(endDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
     doc.text(`Period: ${formattedStart} — ${formattedEnd}`, 14, 22);
     doc.text(`Generated: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`, 14, 27);
-    doc.text(`Employees: ${employeeData.length}`, 14, 32);
+    doc.text(
+      employeeFilter !== 'all' && employeeData[0]
+        ? `Employee: ${employeeData[0].employeeName} (${employeeData[0].employeeEmail})`
+        : `Employees: ${employeeData.length}`,
+      14,
+      32
+    );
     doc.setTextColor(0);
 
     // Detail table
@@ -698,7 +716,7 @@ export function RosterExportModal({
     }
 
     const period = startDate === endDate ? startDate : `${startDate}_to_${endDate}`;
-    doc.save(`Attendance_Roster_${period}.pdf`);
+    doc.save(`Attendance_Roster_${period}${fileLabel(employeeData)}.pdf`);
   };
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -718,10 +736,16 @@ export function RosterExportModal({
     setProgressMsg('Fetching attendance records...');
 
     try {
-      const { detailRows, geocodeErrors } = await buildExportData();
+      const { detailRows, geocodeErrors, employeeData } = await buildExportData();
 
-      // Get the employee data that was built during buildExportData
-      const employeeData = await buildEmployeeAttendanceData();
+      if (detailRows.length === 0) {
+        alert(
+          employeeFilter === 'all'
+            ? 'No attendance data found for the selected period.'
+            : 'No attendance data found for the selected employee and period.'
+        );
+        return;
+      }
 
       setProgressMsg(`Building ${exportFormat === 'excel' ? 'Excel' : 'PDF'} file...`);
 
@@ -756,6 +780,28 @@ export function RosterExportModal({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
+          {/* Employee Selection */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+              <Users className="w-4 h-4" />
+              <span>Select Employee</span>
+            </div>
+            <select
+              id="export-employee"
+              value={employeeFilter}
+              onChange={(e) => setEmployeeFilter(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
+            >
+              <option value="all">All Employees</option>
+              {employees.map((emp) => (
+                <option key={emp.employeeId} value={emp.employeeId}>
+                  {emp.employeeName}
+                  {emp.role ? ` (${emp.role})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Month and Year Selection */}
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -891,7 +937,7 @@ export function RosterExportModal({
                   Include summary {exportFormat === 'excel' ? 'sheet' : 'page'} (per-employee totals)
                 </span>
               </label>
-              {claims?.role === 'admin' && (
+              {claims?.role === 'admin' && employeeFilter === 'all' && (
                 <>
                   <label className="flex items-start gap-2 cursor-pointer">
                     <input
