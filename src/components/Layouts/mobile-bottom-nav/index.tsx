@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { LayoutDashboard, Bell, ClipboardCheck, CalendarRange, CalendarDays } from "lucide-react";
+import { LayoutDashboard, Bell, ClipboardCheck, CalendarRange, CalendarDays, FileSpreadsheet, BarChart3, ListTodo, Receipt } from "lucide-react";
 import { useNotifications } from "@/hooks/use-notifications";
 import { useEnhancedAuth } from "@/contexts/enhanced-auth.context";
 import { useModal } from "@/contexts/modal-context";
@@ -55,6 +55,25 @@ export function MobileBottomNav() {
   const lastScrollY = useRef(0);
   const ticking = useRef(false);
 
+  // Admins get a different set of tabs; Alerts moves to the header bell
+  const navItems: NavItem[] = isAdmin
+    ? [
+        ...NAV_ITEMS.map((item) => {
+          switch (item.href) {
+            case "/calendar":
+              return { ...item, href: "/reports", label: "Reports", icon: BarChart3 };
+            case "/notifications":
+              return { ...item, href: "/tasks/non-recurring", label: "Tasks", icon: ListTodo, showBadge: false };
+            case "/attendance":
+              return { ...item, href: "/mis-tracker", label: "MIS", icon: FileSpreadsheet };
+            default:
+              return item;
+          }
+        }),
+        { href: "/admin/pending-invoices", label: "Invoices", icon: Receipt },
+      ]
+    : NAV_ITEMS;
+
   useEffect(() => {
     // Always show bottom nav on calendar page
     if (pathname === "/calendar") {
@@ -98,7 +117,7 @@ export function MobileBottomNav() {
       aria-label="Mobile bottom navigation"
     >
       <div className="flex items-center justify-around h-[56px] px-1">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const isActive =
             pathname === item.href ||
             (item.href !== "/dashboard" &&

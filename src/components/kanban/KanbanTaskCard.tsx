@@ -103,13 +103,16 @@ export function KanbanTaskCard({ task, onDragStart, onClick, onStatusChange, onD
           >
             <PencilIcon className="w-3.5 h-3.5 text-gray-400 hover:text-blue-500" />
           </button>
-          <button
-            onClick={handleDelete}
-            className="p-1 hover:bg-red-100 dark:hover:bg-red-900/30 rounded transition-colors"
-            title="Delete task"
-          >
-            <TrashIcon className="w-3.5 h-3.5 text-gray-400 hover:text-red-500" />
-          </button>
+          {/* To Do cards carry their own delete in the action row below */}
+          {task.status !== 'todo' && (
+            <button
+              onClick={handleDelete}
+              className="p-1 hover:bg-red-100 dark:hover:bg-red-900/30 rounded transition-colors"
+              title="Delete task"
+            >
+              <TrashIcon className="w-3.5 h-3.5 text-gray-400 hover:text-red-500" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -137,14 +140,32 @@ export function KanbanTaskCard({ task, onDragStart, onClick, onStatusChange, onD
 
         {/* Action Buttons */}
         {task.status === 'todo' && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-6 px-2 text-xs"
-            onClick={(e) => handleStatusChange(e, 'in-progress')}
-          >
-            WIP
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-6 px-2 text-xs"
+              onClick={(e) => handleStatusChange(e, 'in-progress')}
+            >
+              WIP
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-6 px-2 text-xs"
+              onClick={(e) => handleStatusChange(e, 'completed')}
+            >
+              Done
+            </Button>
+            <button
+              onClick={handleDelete}
+              className="flex h-6 w-6 items-center justify-center rounded-md bg-red-600 text-white shadow-sm transition-colors hover:bg-red-700 active:scale-95"
+              title="Delete task"
+              aria-label="Delete task"
+            >
+              <TrashIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
         )}
         
         {task.status === 'in-progress' && (

@@ -161,15 +161,15 @@ export default function AdminSalaryConfigPage() {
 
   return (
     <PayrollAccessGate>
-    <div className="p-6 space-y-6">
+    <div className="p-4 sm:p-6 space-y-6">
       {/* Page Header */}
-      <div className="flex items-center gap-4">
-        <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 shadow-lg shadow-blue-200 dark:shadow-blue-900/30">
-          <IndianRupee className="h-6 w-6 text-white" />
+      <div className="flex items-start gap-3 sm:items-center sm:gap-4">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 shadow-lg shadow-blue-200 dark:shadow-blue-900/30 sm:h-12 sm:w-12">
+          <IndianRupee className="h-5 w-5 text-white sm:h-6 sm:w-6" />
         </div>
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Salary Configuration</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+        <div className="min-w-0">
+          <h1 className="!text-xl !leading-7 font-bold text-gray-900 dark:text-white sm:!text-2xl sm:!leading-8">Salary Configuration</h1>
+          <p className="mt-0.5 text-xs leading-snug text-gray-500 dark:text-gray-400 sm:text-sm">
             Configure payroll settings, employee salaries, and generate salary slips
           </p>
         </div>
@@ -202,7 +202,8 @@ export default function AdminSalaryConfigPage() {
             {loading ? (
               <div className="p-8 text-center text-gray-500">Loading...</div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full table-fixed">
                   <thead className="bg-gray-50 dark:bg-gray-700/50">
                     <tr>
@@ -285,6 +286,47 @@ export default function AdminSalaryConfigPage() {
                   </tbody>
                 </table>
               </div>
+
+              {/* Mobile card list — the 9-column table is unreadable on phones */}
+              <div className="md:hidden divide-y divide-gray-200 dark:divide-gray-700">
+                {employees.map((employee, index) => (
+                  <div key={employee.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <button
+                        onClick={() => {
+                          setSelectedEmployeeForAttendance({ id: employee.id, name: employee.name });
+                          setShowAttendanceModal(true);
+                        }}
+                        className="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline text-left"
+                        title={employee.name}
+                      >
+                        {employee.name}
+                      </button>
+                      <span className="shrink-0 text-xs text-gray-400">#{index + 1}</span>
+                    </div>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 break-words">
+                      {[employee.employeeId, employee.department, employee.designation]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm font-medium text-gray-900 dark:text-white">
+                        {employee.grossSalary
+                          ? `₹${employee.grossSalary.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+                          : '—'}
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleConfigureSalary(employee)}
+                      >
+                        Configure
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              </>
             )}
           </div>
         </TabsContent>

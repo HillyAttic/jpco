@@ -286,6 +286,7 @@ export function PlanTaskModal({
                 Previously Scheduled Visits ({existingVisits.length})
               </Label>
               <div className="border border-green-200 rounded-lg overflow-hidden bg-green-50">
+                <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-green-100">
                     <tr>
@@ -322,6 +323,7 @@ export function PlanTaskModal({
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
               <p className="text-xs text-green-700 mt-2">
                 These visits are already saved in the roster calendar
@@ -336,6 +338,7 @@ export function PlanTaskModal({
                 New Visits to Schedule ({visits.length})
               </Label>
               <div className="border border-blue-200 rounded-lg overflow-hidden bg-blue-50">
+                <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-blue-100">
                     <tr>
@@ -376,6 +379,7 @@ export function PlanTaskModal({
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
               <p className="text-xs text-blue-700 mt-2">
                 Click "Save" button below to add these visits to the roster

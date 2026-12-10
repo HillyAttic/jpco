@@ -141,7 +141,7 @@ export function PayrollSettingsForm({ onSaveSuccess }: PayrollSettingsFormProps)
       <div className="space-y-4">
         <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Salary Breakup Percentages</h3>
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
             <Label htmlFor="basicPercentage">Basic (%)</Label>
             <Input
@@ -231,7 +231,7 @@ export function PayrollSettingsForm({ onSaveSuccess }: PayrollSettingsFormProps)
         </div>
       </div>
 
-      <Button type="submit" size="lg">
+      <Button type="submit" size="lg" className="w-full sm:w-auto">
         Save Settings
       </Button>
     </form>

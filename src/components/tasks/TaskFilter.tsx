@@ -20,6 +20,54 @@ interface TaskFilterProps {
   clients?: Client[];
 }
 
+const STATUS_OPTIONS = [
+  { value: 'all', label: 'All' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'in-progress', label: 'In Progress' },
+  { value: 'completed', label: 'Completed' },
+];
+
+const PRIORITY_OPTIONS = [
+  { value: 'all', label: 'All' },
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'urgent', label: 'Urgent' },
+];
+
+/** Segmented chips — one tap instead of opening a native select */
+function FilterChips({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+}: {
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label={ariaLabel}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          onClick={() => onChange(value === option.value ? 'all' : option.value)}
+          aria-pressed={value === option.value}
+          className={`min-h-[36px] rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            value === option.value
+              ? 'border-blue-600 bg-blue-600 text-white'
+              : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
  * TaskFilter Component
  * Provides status, priority, team member, and client filter dropdowns for task management
@@ -29,12 +77,18 @@ export function TaskFilter({ filters, onFilterChange, onClearFilters, employees 
   const [memberSearchQuery, setMemberSearchQuery] = useState('');
   const [isMemberDropdownOpen, setIsMemberDropdownOpen] = useState(false);
   const memberDropdownRef = useRef<HTMLDivElement>(null);
+  const [clientSearchQuery, setClientSearchQuery] = useState('');
+  const [isClientDropdownOpen, setIsClientDropdownOpen] = useState(false);
+  const clientDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Close dropdown when clicking outside
+  // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (memberDropdownRef.current && !memberDropdownRef.current.contains(event.target as Node)) {
         setIsMemberDropdownOpen(false);
+      }
+      if (clientDropdownRef.current && !clientDropdownRef.current.contains(event.target as Node)) {
+        setIsClientDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -45,32 +99,25 @@ export function TaskFilter({ filters, onFilterChange, onClearFilters, employees 
     e.name.toLowerCase().includes(memberSearchQuery.toLowerCase())
   );
 
+  const filteredClients = clients
+    .filter((c) => (c.clientName || '').toLowerCase().includes(clientSearchQuery.toLowerCase()))
+    .slice(0, 50);
+
   const selectedEmployee = employees.find((e) => e.id === filters.assignedTo);
+  const selectedClient = clients.find((c) => c.id === filters.clientId);
 
   const handleMemberSelect = (employeeId: string | undefined, employeeName?: string) => {
     onFilterChange({ ...filters, assignedTo: employeeId });
     setMemberSearchQuery(employeeName || '');
     setIsMemberDropdownOpen(false);
   };
-  const handleStatusChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+  const handleClientSelect = (clientId: string | undefined, clientName?: string) => {
     onFilterChange({
       ...filters,
-      status: e.target.value,
+      clientId,
     });
-  };
-
-  const handlePriorityChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    onFilterChange({
-      ...filters,
-      priority: e.target.value,
-    });
-  };
-
-  const handleClientChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    onFilterChange({
-      ...filters,
-      clientId: e.target.value || undefined,
-    });
+    setClientSearchQuery(clientName || '');
+    setIsClientDropdownOpen(false);
   };
 
   const hasActiveFilters = filters.status !== 'all' || filters.priority !== 'all' || filters.assignedTo || filters.clientId;
@@ -99,41 +146,28 @@ export function TaskFilter({ filters, onFilterChange, onClearFilters, employees 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Status Filter - Requirement 2.7 */}
         <div>
-          <Label htmlFor="status-filter" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+          <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">
             Status
           </Label>
-          <select
-            id="status-filter"
+          <FilterChips
+            options={STATUS_OPTIONS}
             value={filters.status}
-            onChange={handleStatusChange}
-            className="mt-1 w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
-            aria-label="Filter by status"
-          >
-            <option value="all">All Statuses</option>
-            <option value="pending">Pending</option>
-            <option value="in-progress">In Progress</option>
-            <option value="completed">Completed</option>
-          </select>
+            onChange={(status) => onFilterChange({ ...filters, status })}
+            ariaLabel="Filter by status"
+          />
         </div>
 
         {/* Priority Filter - Requirement 2.8 */}
         <div>
-          <Label htmlFor="priority-filter" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+          <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">
             Priority
           </Label>
-          <select
-            id="priority-filter"
+          <FilterChips
+            options={PRIORITY_OPTIONS}
             value={filters.priority}
-            onChange={handlePriorityChange}
-            className="mt-1 w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
-            aria-label="Filter by priority"
-          >
-            <option value="all">All Priorities</option>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="urgent">Urgent</option>
-          </select>
+            onChange={(priority) => onFilterChange({ ...filters, priority })}
+            ariaLabel="Filter by priority"
+          />
         </div>
 
         {/* Team Member Filter - Searchable */}
@@ -184,25 +218,55 @@ export function TaskFilter({ filters, onFilterChange, onClearFilters, employees 
           )}
         </div>
 
-        {/* Client Filter */}
-        <div>
+        {/* Client Filter - Searchable */}
+        <div ref={clientDropdownRef} className="relative">
           <Label htmlFor="client-filter" className="text-sm font-medium text-gray-700 dark:text-gray-300">
             Client
           </Label>
-          <select
+          <input
             id="client-filter"
-            value={filters.clientId || ''}
-            onChange={handleClientChange}
+            type="text"
+            value={isClientDropdownOpen ? clientSearchQuery : selectedClient?.clientName || ''}
+            onChange={(e) => {
+              setClientSearchQuery(e.target.value);
+              setIsClientDropdownOpen(true);
+            }}
+            onFocus={() => {
+              setClientSearchQuery('');
+              setIsClientDropdownOpen(true);
+            }}
+            placeholder="Search client..."
+            autoComplete="off"
             className="mt-1 w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
-            aria-label="Filter by client"
-          >
-            <option value="">All Clients</option>
-            {clients.map((client) => (
-              <option key={client.id} value={client.id}>
-                {client.clientName}
-              </option>
-            ))}
-          </select>
+            aria-label="Search client"
+          />
+          {isClientDropdownOpen && (
+            <ul className="absolute z-50 mt-1 w-full max-h-48 overflow-auto bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-lg">
+              <li
+                onClick={() => handleClientSelect(undefined)}
+                className={`px-3 py-2 text-sm cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 ${
+                  !filters.clientId ? 'bg-blue-100 dark:bg-blue-900/50 font-medium' : ''
+                }`}
+              >
+                All Clients
+              </li>
+              {filteredClients.length === 0 ? (
+                <li className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">No results</li>
+              ) : (
+                filteredClients.map((client) => (
+                  <li
+                    key={client.id}
+                    onClick={() => handleClientSelect(client.id, client.clientName)}
+                    className={`px-3 py-2 text-sm cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 ${
+                      filters.clientId === client.id ? 'bg-blue-100 dark:bg-blue-900/50 font-medium' : ''
+                    }`}
+                  >
+                    {client.clientName}
+                  </li>
+                ))
+              )}
+            </ul>
+          )}
         </div>
       </div>
 

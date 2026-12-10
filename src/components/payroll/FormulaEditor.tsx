@@ -410,7 +410,7 @@ export function FormulaEditor({ settings, onSaveSuccess }: FormulaEditorProps) {
             <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
               Quick-Insert Reference
             </span>
-            <span className="text-xs text-gray-400 dark:text-gray-500">
+            <span className="hidden text-xs text-gray-400 dark:text-gray-500 sm:inline">
               {showReference ? 'Click variables/components to insert them into the focused field' : 'Click to expand'}
             </span>
           </div>

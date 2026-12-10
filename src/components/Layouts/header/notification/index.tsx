@@ -152,8 +152,14 @@ export function Notification() {
       </DropdownTrigger>
 
       <DropdownContent
-        align={isMobile ? "end" : "center"}
-        className="border border-stroke bg-white px-3.5 py-3 shadow-md dark:border-dark-3 dark:bg-gray-dark min-[350px]:min-w-[24rem]"
+        align={isMobile ? "fixed" : "center"}
+        className={cn(
+          "border border-stroke bg-white px-3.5 py-3 shadow-md dark:border-dark-3 dark:bg-gray-dark",
+          isMobile
+            ? // Unanchored on phones: a full-width sheet below the header can't run off-screen
+              "left-3 right-3 top-20 mt-0 w-auto min-w-0 max-h-[calc(100dvh-10rem)] overflow-y-auto"
+            : "min-[350px]:min-w-[24rem]"
+        )}
       >
         <div className="mb-1 flex items-center justify-between px-2 py-1.5">
           <span className="text-lg font-medium text-dark dark:text-white">

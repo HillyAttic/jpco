@@ -200,7 +200,7 @@ export function TemplateManager() {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
             Salary Slip Templates
@@ -209,7 +209,7 @@ export function TemplateManager() {
             Configure which fields and sections appear on generated salary slips.
           </p>
         </div>
-        <Button onClick={openCreate} size="sm">
+        <Button onClick={openCreate} size="sm" className="w-full sm:w-auto">
           <Plus className="w-4 h-4 mr-1" />
           New Template
         </Button>
@@ -241,10 +241,10 @@ export function TemplateManager() {
               return (
                 <li
                   key={tpl.id}
-                  className="p-4 flex items-center justify-between gap-4 hover:bg-gray-50 dark:hover:bg-gray-700/50"
+                  className="p-4 flex flex-col gap-3 hover:bg-gray-50 dark:hover:bg-gray-700/50 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium text-gray-900 dark:text-white truncate">
+                    <div className="font-medium text-gray-900 dark:text-white break-words">
                       {tpl.title}
                     </div>
                     <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
@@ -254,7 +254,7 @@ export function TemplateManager() {
                       {!tpl.showSlipNumber ? ' · slip number hidden' : ''}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 self-end sm:self-auto">
                     <Button
                       variant="ghost"
                       size="sm"

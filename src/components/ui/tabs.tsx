@@ -47,7 +47,7 @@ interface TabsListProps {
 export function TabsList({ children, className }: TabsListProps) {
   return (
     <div className={cn(
-      'inline-flex h-10 items-center justify-center rounded-md bg-gray-100 p-1 text-gray-500',
+      'no-scrollbar flex min-h-10 w-full max-w-full items-center justify-start overflow-x-auto rounded-md bg-gray-100 p-1 text-gray-500 sm:w-auto sm:justify-center',
       className
     )}>
       {children}

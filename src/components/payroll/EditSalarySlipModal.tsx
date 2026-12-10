@@ -257,7 +257,7 @@ export function EditSalarySlipModal({
               <h4 className="font-semibold text-sm text-gray-700 dark:text-gray-300 uppercase tracking-wide">
                 {sectionTitle('employeeDetails', 'Employee Details')}
               </h4>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {(!getSectionFields('employeeDetails') ||
                   getSectionFields('employeeDetails')!.some((f) => f.key === 'employeeId')) && (
                   <div>
@@ -374,7 +374,7 @@ export function EditSalarySlipModal({
               <h4 className="font-semibold text-sm text-gray-700 dark:text-gray-300 uppercase tracking-wide">
                 {sectionTitle('attendance', 'Attendance')}
               </h4>
-              <div className="grid grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {(() => {
                   const attSection = template?.sections.find((s) => s.key === 'attendance');
                   const visibleFieldKeys = attSection
@@ -401,7 +401,7 @@ export function EditSalarySlipModal({
           )}
 
           {/* ── Earnings + Deductions side by side ── */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {isSectionVisible('earnings') && (
               <div className="rounded-lg border border-gray-200 dark:border-gray-700 p-4 space-y-3">
                 <h4 className="font-semibold text-sm text-gray-700 dark:text-gray-300 uppercase tracking-wide">
@@ -461,7 +461,7 @@ export function EditSalarySlipModal({
 
           {/* ── Live Totals ── */}
           <div className="rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-4">
-            <div className="grid grid-cols-3 gap-4 text-sm">
+            <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3 sm:gap-4">
               <div className="flex justify-between items-center">
                 <span className="text-gray-600 dark:text-gray-400">Total Earnings</span>
                 <span className="font-bold text-green-600 dark:text-green-400">{formatCurrency(totalEarnings)}</span>

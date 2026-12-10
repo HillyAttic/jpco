@@ -983,8 +983,8 @@ export function GenerateSlipsPanel({ settings, onGenerationComplete, onNavigateT
       {/* Month/Year Selection */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
         <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Select Period</h3>
-        <div className="flex gap-4 items-end">
-          <div className="flex-1">
+        <div className="grid grid-cols-2 gap-3 sm:flex sm:items-end sm:gap-4">
+          <div className="sm:flex-1">
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Month
             </label>
@@ -998,7 +998,7 @@ export function GenerateSlipsPanel({ settings, onGenerationComplete, onNavigateT
               ))}
             </select>
           </div>
-          <div className="flex-1">
+          <div className="sm:flex-1">
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Year
             </label>
@@ -1012,7 +1012,12 @@ export function GenerateSlipsPanel({ settings, onGenerationComplete, onNavigateT
               ))}
             </select>
           </div>
-          <Button onClick={handleCalculateAll} loading={calculating} disabled={!settings}>
+          <Button
+            onClick={handleCalculateAll}
+            loading={calculating}
+            disabled={!settings}
+            className="col-span-2 w-full sm:w-auto"
+          >
             {calculating ? 'Calculating...' : 'Calculate All'}
           </Button>
         </div>
@@ -1077,7 +1082,7 @@ export function GenerateSlipsPanel({ settings, onGenerationComplete, onNavigateT
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50 dark:bg-gray-700">
               <tr>
@@ -1224,26 +1229,146 @@ export function GenerateSlipsPanel({ settings, onGenerationComplete, onNavigateT
             </tbody>
           </table>
         </div>
+
+        {/* Mobile card list — the 9-column table is unusable on phones */}
+        <div className="md:hidden divide-y divide-gray-200 dark:divide-gray-600">
+          {employees.map((employee, index) => (
+            <div
+              key={employee.id}
+              className={`p-4 space-y-3 ${employee.selected ? 'bg-blue-50 dark:bg-blue-900/20' : ''}`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <button
+                    onClick={() => {
+                      setSelectedEmployeeForAttendance({ id: employee.id, name: employee.name });
+                      setShowAttendanceModal(true);
+                    }}
+                    className="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline text-left"
+                  >
+                    {employee.name}
+                  </button>
+                  <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400 break-words">
+                    {[employee.employeeId, employee.department].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="text-xs text-gray-400">#{index + 1}</span>
+                  <button
+                    onClick={() => handleToggleAccess(employee.id)}
+                    className={`w-10 h-6 rounded-full transition-colors relative ${
+                      employee.selected ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-600'
+                    }`}
+                    aria-label={employee.selected ? `Revoke access for ${employee.name}` : `Grant access to ${employee.name}`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${
+                        employee.selected ? 'translate-x-4' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div>
+                  <span className="block text-gray-500 dark:text-gray-400">Gross</span>
+                  <span className="font-medium text-gray-900 dark:text-white">
+                    {employee.grossSalary ? `₹${employee.grossSalary.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '-'}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-gray-500 dark:text-gray-400">Net</span>
+                  <span className="font-semibold text-gray-900 dark:text-white">
+                    {employee.calculation
+                      ? `₹${employee.calculation.salaryBreakup.netSalary.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+                      : employee.loading
+                      ? 'Calculating...'
+                      : '-'}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-gray-500 dark:text-gray-400">Paid days</span>
+                  <span className="font-medium text-gray-900 dark:text-white">
+                    {employee.calculation ? employee.calculation.paidDays : '-'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => handleCalculateEmployee(employee)}
+                  disabled={!settings || employee.loading}
+                >
+                  {employee.loading ? 'Calculating...' : 'Calculate'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => handleEdit(employee)}
+                  disabled={employee.loading}
+                >
+                  Edit
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => handlePreview(employee)}
+                  disabled={!employee.calculation || employee.loading}
+                >
+                  Preview
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => handleDownload(employee)}
+                  disabled={!employee.calculation || employee.loading || !!downloadingSlipId}
+                >
+                  <Download className="h-4 w-4 mr-1" />
+                  {downloadingSlipId === employee.id ? 'Downloading...' : 'Download'}
+                </Button>
+                {employee.slipId && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="col-span-2 w-full bg-red-600 hover:bg-red-700 text-white"
+                    onClick={() => handleDeleteSingleSlip(employee)}
+                    disabled={cleaningSlipId === employee.slipId}
+                  >
+                    {cleaningSlipId === employee.slipId ? 'Deleting...' : 'Clean Up'}
+                  </Button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Generate Button */}
-      <div className="flex justify-between items-center gap-4">
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <Button
           onClick={handleCleanupSlips}
           loading={cleaning}
           size="lg"
           variant="destructive"
           disabled={generating || calculating}
-          className="bg-red-600 hover:bg-red-700 text-white"
+          className="w-full bg-red-600 hover:bg-red-700 text-white sm:w-auto"
         >
           {cleaning ? 'Cleaning Up...' : 'Clean Up Slips'}
         </Button>
-        
+
         <Button
           onClick={handleGenerate}
           loading={generating}
           size="lg"
           disabled={!employees.some(emp => emp.selected)}
+          className="w-full sm:w-auto"
         >
           {generating ? 'Generating...' : `Generate & Save (${employees.filter(emp => emp.selected).length} slips)`}
         </Button>

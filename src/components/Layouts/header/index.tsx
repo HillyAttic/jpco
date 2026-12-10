@@ -8,11 +8,13 @@ import { PWAInstallButton } from "./pwa-install-button";
 import { ThemeToggleSwitch } from "./theme-toggle";
 import { UserInfo } from "./user-info";
 import { useModal } from "@/contexts/modal-context";
+import { useEnhancedAuth } from "@/contexts/enhanced-auth.context";
 
 export function Header() {
   const { toggleSidebar, isMobile, isTablet } = useSidebarContext();
   const { device, isTouchDevice } = useResponsive();
   const { isModalOpen } = useModal();
+  const { isAdmin } = useEnhancedAuth();
 
   // Hide header when modal is open
   if (isModalOpen) {
@@ -64,8 +66,8 @@ export function Header() {
           <ThemeToggleSwitch />
         </div>
 
-        {/* Notifications - Hidden on mobile, shown on tablet and desktop */}
-        <div className={`${isTouchDevice ? 'min-h-[44px] flex items-center' : ''} md:flex hidden`}>
+        {/* Notifications - shown on mobile for admins (their bottom nav has no Alerts tab), and on tablet/desktop */}
+        <div className={`${isTouchDevice ? 'min-h-[44px] flex items-center' : ''} md:flex ${isAdmin ? 'flex' : 'hidden'}`}>
           <Notification />
         </div>
 

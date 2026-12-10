@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTasks } from '@/hooks/use-tasks';
 import { useBulkSelection } from '@/hooks/use-bulk-selection';
 import { useEmployees } from '@/hooks/use-employees';
@@ -47,6 +47,15 @@ export default function NonRecurringTasksPage() {
     searchTasks,
     filterTasks,
   } = useTasks();
+
+  // Latest task first — the API orders by dueDate, which buries newly created tasks
+  const sortedTasks = useMemo(
+    () =>
+      [...tasks].sort(
+        (a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime()
+      ),
+    [tasks]
+  );
 
   // Fetch employees and clients for filters
   const { employees } = useEmployees();
@@ -414,7 +423,7 @@ export default function NonRecurringTasksPage() {
         {!loading && tasks.length > 0 && (
           viewMode === 'list' ? (
             <TaskListView
-              tasks={tasks.map(convertToTaskType)}
+              tasks={sortedTasks.map(convertToTaskType)}
               onEdit={(task) => {
                 const originalTask = tasks.find(t => t.id === task.id);
                 if (originalTask) handleEdit(originalTask);
@@ -428,7 +437,7 @@ export default function NonRecurringTasksPage() {
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {tasks.map((task) => (
+              {sortedTasks.map((task) => (
                 <TaskCard
                   key={task.id}
                   task={convertToTaskType(task)}

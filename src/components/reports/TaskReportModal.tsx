@@ -432,10 +432,10 @@ function TeamMemberReportModal({ task, clients, completions, onClose, showUnassi
     <>
       <ModalShell onClose={onClose} onFullscreenToggle={() => setIsFullscreen(!isFullscreen)} isFullscreen={isFullscreen}>
         {/* Header */}
-        <div className="flex-shrink-0 border-b border-gray-200 dark:border-gray-700 px-4 sm:px-6 py-4">
-          {/* Title row */}
-          <div className="flex items-start justify-between gap-3 mb-4">
-            <div className="min-w-0">
+        <div className="relative flex-shrink-0 border-b border-gray-200 dark:border-gray-700 px-4 sm:px-6 py-4">
+          {/* Title row — stacked on mobile so the title isn't squeezed */}
+          <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0 pr-14 sm:pr-0">
               <h2 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white break-words">{task.title}</h2>
               <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-1">
                 Team Member Reports • {task.recurrencePattern} recurrence
@@ -444,7 +444,7 @@ function TeamMemberReportModal({ task, clients, completions, onClose, showUnassi
                 )}
               </p>
             </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-2 flex-shrink-0 sm:w-auto sm:justify-end">
               {/* Show Unassigned Clients Toggle */}
               {task.clientFilter && task.clientFilter !== 'all' && onToggleUnassigned && (
                 <label className="flex items-center gap-2 px-3 py-1.5 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-lg cursor-pointer select-none">
@@ -481,10 +481,10 @@ function TeamMemberReportModal({ task, clients, completions, onClose, showUnassi
               </button>
               <button
                 onClick={onClose}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors p-1"
+                className="absolute right-3 top-3 z-10 grid h-10 w-10 place-items-center rounded-full border border-gray-300 bg-gray-100 text-gray-600 shadow-sm transition-colors hover:bg-gray-200 hover:text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 sm:static sm:h-9 sm:w-9"
                 aria-label="Close modal"
               >
-                <XMarkIcon className="w-6 h-6" />
+                <XMarkIcon className="w-5 h-5" />
               </button>
             </div>
           </div>
@@ -717,16 +717,16 @@ function RegularTaskReportModal({ task, clients, completions, onClose, showUnass
     <>
       <ModalShell onClose={onClose} onFullscreenToggle={() => setIsFullscreen(!isFullscreen)} isFullscreen={isFullscreen}>
         {/* Header */}
-        <div className="flex-shrink-0 border-b border-gray-200 dark:border-gray-700 px-4 sm:px-6 py-4">
-          {/* Title + actions row */}
-          <div className="flex items-start justify-between gap-3 mb-3">
-            <div className="min-w-0">
+        <div className="relative flex-shrink-0 border-b border-gray-200 dark:border-gray-700 px-4 sm:px-6 py-4">
+          {/* Title + actions row — stacked on mobile so the title isn't squeezed */}
+          <div className="flex flex-col gap-3 mb-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0 pr-14 sm:pr-0">
               <h2 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white break-words">{task.title}</h2>
               <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-1">
                 Track completion for {clients.length} clients • {task.recurrencePattern} recurrence
               </p>
             </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-2 flex-shrink-0 sm:w-auto sm:justify-end">
               {/* Show Unassigned Clients Toggle */}
               {task.clientFilter && task.clientFilter !== 'all' && onToggleUnassigned && (
                 <label className="flex items-center gap-2 px-3 py-1.5 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-lg cursor-pointer select-none">
@@ -763,10 +763,10 @@ function RegularTaskReportModal({ task, clients, completions, onClose, showUnass
               </button>
               <button
                 onClick={onClose}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors p-1"
+                className="absolute right-3 top-3 z-10 grid h-10 w-10 place-items-center rounded-full border border-gray-300 bg-gray-100 text-gray-600 shadow-sm transition-colors hover:bg-gray-200 hover:text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 sm:static sm:h-9 sm:w-9"
                 aria-label="Close modal"
               >
-                <XMarkIcon className="w-6 h-6" />
+                <XMarkIcon className="w-5 h-5" />
               </button>
             </div>
           </div>
