@@ -34,6 +34,7 @@ import {
   Settings,
   Wallet,
   DollarSign,
+  AlarmClock,
 } from "lucide-react";
 
 export type PropsType = SVGProps<SVGSVGElement>;
@@ -74,6 +75,7 @@ export const Table = wrap(LucideTable);
 export const PieChart = wrap(LucidePieChart);
 export const FourCircle = wrap(Grid2X2);
 export const Authentication = wrap(LogIn);
+export const TimeDriftIcon = wrap(AlarmClock);
 export const User = wrap(Users);
 export const MISTrackerIcon = wrap(FileSpreadsheet);
 export const SettingsIcon = wrap(Settings);

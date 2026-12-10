@@ -205,6 +205,13 @@ export const NAV_DATA = [
         requiresRole: ['admin'], // Only admins can audit logins
       },
       {
+        title: "Time Drift",
+        url: "/admin/time-drift",
+        icon: Icons.TimeDriftIcon,
+        items: [],
+        requiresRole: ['admin'], // Only admins can audit device clock changes
+      },
+      {
         title: "Client Access",
         url: "/admin/client-access",
         icon: Icons.ClientsIcon,

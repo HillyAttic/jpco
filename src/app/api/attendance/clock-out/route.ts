@@ -5,6 +5,7 @@ import { ErrorResponses } from '@/lib/api-error-handler';
 import { misConfigService } from '@/services/mis-config.service';
 import { formSubmissionService } from '@/services/form-submission.service';
 import { attendanceDay, DEVICE_COOKIE, isDeviceId, readDeviceToken } from '@/lib/device-binding';
+import { logTimeDrift } from '@/lib/time-drift-log';
 
 export async function POST(request: NextRequest) {
   try {
@@ -25,6 +26,17 @@ export async function POST(request: NextRequest) {
     const validatedData = clockOutDataSchema.parse({
       ...body,
       timestamp: new Date(body.timestamp || Date.now()),
+    });
+
+    // Observation only: record what the device clock reported against real server time.
+    await logTimeDrift({
+      request,
+      uid: authResult.user.uid,
+      email: authResult.user.email,
+      role: userRole,
+      action: 'clock_out',
+      clientTimestamp: body.timestamp,
+      recordId: validatedData.recordId,
     });
 
     const record = await attendanceAdminService.getRecord(validatedData.recordId);

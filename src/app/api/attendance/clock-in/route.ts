@@ -3,6 +3,7 @@ import { attendanceAdminService } from '@/services/attendance-admin.service';
 import { clockInDataSchema } from '@/lib/attendance-validation';
 import { ErrorResponses } from '@/lib/api-error-handler';
 import { createDeviceToken, DEVICE_COOKIE, isDeviceId } from '@/lib/device-binding';
+import { logTimeDrift } from '@/lib/time-drift-log';
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,6 +27,16 @@ export async function POST(request: NextRequest) {
     if (body.employeeId && body.employeeId !== authResult.user.uid) {
       return ErrorResponses.forbidden('You can only clock in yourself');
     }
+
+    // Observation only: record what the device clock reported against real server time.
+    await logTimeDrift({
+      request,
+      uid: authResult.user.uid,
+      email: authResult.user.email,
+      role: userRole,
+      action: 'clock_in',
+      clientTimestamp: body.timestamp,
+    });
 
     const validatedData = clockInDataSchema.parse({
       employeeId: authResult.user.uid,

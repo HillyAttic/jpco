@@ -225,7 +225,7 @@ export function Sidebar() {
         inert={!isOpen && variant !== 'tablet'}
         onTouchStart={handleTouchStart}
       >
-        <div className="flex h-full flex-col py-6 pl-6 pr-2 md:py-10 md:pl-[25px] md:pr-[7px]">
+        <div className="flex h-full flex-col py-6 pl-6 pr-2 md:pt-[18px] md:pb-10 md:pl-[25px] md:pr-[7px]">
           {/* Header */}
           <div className="relative pr-4.5">
             {/* Tablet open button - shown when sidebar is closed */}
