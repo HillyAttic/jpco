@@ -77,7 +77,7 @@ it('marks same-device sessions and leaves an incomplete session when there is no
   expect(sessions.find((s) => s.uid === 'u2')!.clockOut).toBeNull();
 });
 
-const record = (overrides: Partial<{ uid: string; clockIn: string; clockOut: string | null }>) => ({
+const record = (overrides: Partial<{ id: string; uid: string; clockIn: string; clockOut: string | null; deviceId: string | null }>) => ({
   uid: 'u1',
   clockIn: '2026-01-15T09:00:01.000Z',
   clockOut: '2026-01-15T18:00:02.000Z' as string | null,
@@ -107,4 +107,28 @@ it('keeps the clock row closest to the committed time and drops unconfirmed ones
 
 it('drops clock rows for a day with no attendance record', () => {
   expect(confirmedClockEvents([event({})], [])).toEqual([]);
+});
+
+it('pairs an edited record by its bound device, not by the nearest clock row', () => {
+  const confirmed = confirmedClockEvents([
+    // A failed morning attempt, 23s from the time an admin typed into the record.
+    event({ type: 'clock_in', deviceId: 'dev-a', timestamp: '2026-01-15T04:48:23.000Z' }),
+    // The real clock-in, hours from the hand-edited time but on the record's own device.
+    event({ type: 'clock_in', deviceId: 'dev-b', timestamp: '2026-01-15T11:35:30.000Z' }),
+    // A rejected clock-out attempt on the same device.
+    event({ type: 'clock_out', deviceId: 'dev-b', timestamp: '2026-01-15T11:13:27.000Z' }),
+    event({ type: 'clock_out', deviceId: 'dev-b', timestamp: '2026-01-15T11:36:55.000Z' }),
+  ], [record({ clockIn: '2026-01-15T04:48:00.000Z', clockOut: '2026-01-15T11:36:55.000Z', deviceId: 'dev-b' })]);
+
+  expect(confirmed.find((e) => e.type === 'clock_in')!.timestamp).toBe('2026-01-15T11:35:30.000Z');
+  expect(confirmed.find((e) => e.type === 'clock_out')!.timestamp).toBe('2026-01-15T11:36:55.000Z');
+});
+
+it('trusts a row linked to the record id even when the times were edited', () => {
+  const confirmed = confirmedClockEvents([
+    event({ type: 'clock_in', deviceId: 'dev-a', recordId: 'r1', timestamp: '2026-01-15T02:00:00.000Z' }),
+  ], [record({ id: 'r1', clockIn: '2026-01-15T09:00:00.000Z', deviceId: 'dev-b' })]);
+
+  expect(confirmed).toHaveLength(1);
+  expect(confirmed[0].deviceId).toBe('dev-a');
 });

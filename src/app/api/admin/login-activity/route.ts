@@ -41,6 +41,7 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
         userAgent: d.userAgent,
         deviceId: d.deviceId || null,
         deviceModel: d.deviceModel || null,
+        recordId: d.recordId || null,
         authTime: d.authTime ?? null,
         path: d.path,
         errorCode: d.errorCode,
@@ -69,7 +70,7 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
 
     // Clock rows logged before the fix include rejected attempts (device binding, missing
     // form), so the page checks each clock event against the attendance record it claims.
-    const records: { uid: string; clockIn: string; clockOut: string | null }[] = [];
+    const records: { id: string; uid: string; clockIn: string; clockOut: string | null; deviceId: string | null }[] = [];
     try {
       const attendance = await adminDb.collection('attendance-records')
         .where('clockIn', '>=', start)
@@ -81,9 +82,11 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
         const clockIn = d.clockIn?.toDate?.();
         if (!clockIn) continue;
         records.push({
+          id: doc.id,
           uid: d.employeeId,
           clockIn: clockIn.toISOString(),
           clockOut: d.clockOut?.toDate?.().toISOString() ?? null,
+          deviceId: d.deviceId || null,
         });
       }
     } catch (error) {

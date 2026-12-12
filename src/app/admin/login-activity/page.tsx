@@ -18,6 +18,7 @@ type EventRow = {
   userAgent: string | null;
   deviceId?: string | null;
   deviceModel?: string | null;
+  recordId?: string | null;
   authTime?: number | null;
   path?: string;
   errorCode?: string;

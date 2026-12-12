@@ -18,6 +18,7 @@ export type ClockEvent = {
   userAgent: string | null;
   deviceId?: string | null;
   deviceModel?: string | null;
+  recordId?: string | null;
   timestamp: string | null;
 };
 
@@ -117,23 +118,38 @@ const mark = (e: ClockEvent): ClockMark => ({
   deviceId: e.deviceId || null,
 });
 
-export type AttendanceRecord = { uid: string; clockIn: string; clockOut: string | null };
+export type AttendanceRecord = {
+  id?: string;
+  uid: string;
+  clockIn: string;
+  clockOut: string | null;
+  deviceId?: string | null;
+};
 
 // The audit row uses server time, the attendance record keeps the client's timestamp, so
 // allow for device clock drift and keep the row closest to the committed time.
 const CLOCK_MATCH_MS = 10 * 60 * 1000;
 
 /**
- * Keep only clock rows the attendance record confirms. Rejected clock-out attempts (device
- * binding, missing form) were historically written to the audit log as clock events too; this
- * drops them so the page never reports a clock-out that never happened.
+ * Keep only clock rows the attendance record confirms, and pick the row that belongs to it.
+ * Rejected attempts (device binding, missing form) were historically written to the audit log
+ * as clock events too. Rows are linked by `recordId` where present; for older rows the record's
+ * bound `deviceId` outranks timestamp proximity, because an admin can move the recorded time
+ * hours away from the row that actually created it. `createdAt`-style edits are why time alone
+ * must not decide which row is the clock-in.
  * ponytail: a day with no attendance record loses its clock rows — re-add the join if records
  * are ever imported or deleted outside the attendance routes.
  */
 export function confirmedClockEvents(events: ClockEvent[], records: AttendanceRecord[]): ClockEvent[] {
-  const byDay = new Map(records.map((r) => [`${r.uid}|${dayOf(r.clockIn)}`, r]));
+  const byDay = new Map<string, AttendanceRecord>();
+  const byId = new Map<string, AttendanceRecord>();
+  for (const r of records) {
+    if (r.id) byId.set(r.id, r);
+    byDay.set(`${r.uid}|${dayOf(r.clockIn)}`, r);
+  }
+
   const kept: ClockEvent[] = [];
-  const best = new Map<string, { event: ClockEvent; delta: number }>();
+  const best = new Map<string, { event: ClockEvent; confirmed: boolean; delta: number }>();
 
   for (const e of events) {
     if (e.type !== 'clock_in' && e.type !== 'clock_out') {
@@ -142,13 +158,22 @@ export function confirmedClockEvents(events: ClockEvent[], records: AttendanceRe
     }
     if (!e.uid || !e.timestamp) continue;
     const day = dayOf(e.timestamp);
-    const at = e.type === 'clock_in' ? byDay.get(`${e.uid}|${day}`)?.clockIn : byDay.get(`${e.uid}|${day}`)?.clockOut;
+    const linked = e.recordId ? byId.get(e.recordId) : undefined;
+    const record = linked || byDay.get(`${e.uid}|${day}`);
+    if (!record) continue;
+    const at = e.type === 'clock_in' ? record.clockIn : record.clockOut;
     if (!at) continue;
+
     const delta = Math.abs(Date.parse(e.timestamp) - Date.parse(at));
-    if (delta > CLOCK_MATCH_MS) continue;
+    const confirmed = !!linked || (!!record.deviceId && e.deviceId === record.deviceId);
+    // Without a device match a legacy row must at least be near the committed time.
+    if (!confirmed && delta > CLOCK_MATCH_MS) continue;
+
     const key = `${e.uid}|${day}|${e.type}`;
     const prev = best.get(key);
-    if (!prev || delta < prev.delta) best.set(key, { event: e, delta });
+    if (!prev || (confirmed !== prev.confirmed ? confirmed : delta < prev.delta)) {
+      best.set(key, { event: e, confirmed, delta });
+    }
   }
 
   return [...kept, ...[...best.values()].map((b) => b.event)];
