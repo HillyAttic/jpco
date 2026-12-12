@@ -7,7 +7,7 @@ import { logTimeDrift } from '@/lib/time-drift-log';
 
 export async function POST(request: NextRequest) {
   try {
-    const { verifyAuthToken } = await import('@/lib/server-auth');
+    const { verifyAuthToken, logClockEvent } = await import('@/lib/server-auth');
     const authResult = await verifyAuthToken(request);
 
     if (!authResult.success || !authResult.user) {
@@ -57,6 +57,9 @@ export async function POST(request: NextRequest) {
         { status: 409 }
       );
     }
+
+    // Audit only the committed clock-in, so a failed attempt is never shown as attendance.
+    await logClockEvent(request, authResult.user.uid, authResult.user.email, userRole, 'clock_in', record.id);
 
     const response = NextResponse.json(record, { status: 201 });
     // This device is now the only one allowed to clock the account out today.

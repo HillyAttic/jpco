@@ -5,9 +5,11 @@
  * rejected unless it comes from the device that clocked in.
  */
 
+const mockLogClockEvent = jest.fn();
 jest.mock('@/lib/server-auth', () => ({
   verifyAuthToken: jest.fn(),
   requestMeta: jest.fn(),
+  logClockEvent: (...args: any[]) => mockLogClockEvent(...args),
 }));
 
 jest.mock('@/services/attendance-admin.service', () => ({
@@ -65,6 +67,7 @@ it('sets a signed device cookie at clock-in', async () => {
   expect(response.status).toBe(201);
   expect(response.headers.get('set-cookie')).toContain(`${DEVICE_COOKIE}=`);
   expect(service.clockIn).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'device-a' }));
+  expect(mockLogClockEvent).toHaveBeenCalledWith(expect.anything(), UID, expect.anything(), 'employee', 'clock_in', 'r1');
 });
 
 it('allows clock-out from the device that clocked in', async () => {
@@ -81,6 +84,7 @@ it('rejects clock-out from a different device', async () => {
 
   expect(response.status).toBe(403);
   expect(service.clockOut).not.toHaveBeenCalled();
+  expect(mockLogClockEvent).not.toHaveBeenCalled();
 });
 
 it('rejects clock-out without the device cookie', async () => {

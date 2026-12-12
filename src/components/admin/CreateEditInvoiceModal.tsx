@@ -25,6 +25,7 @@ interface CreateEditInvoiceModalProps {
   onClose: () => void;
   onSave: (invoice: Omit<PendingInvoice, 'id' | 'createdAt' | 'updatedAt' | 'archivedAt'>) => Promise<void>;
   editingInvoice?: PendingInvoice | null;
+  initialValues?: Partial<InvoiceFormData>;
   isLoading?: boolean;
 }
 
@@ -33,6 +34,7 @@ export function CreateEditInvoiceModal({
   onClose,
   onSave,
   editingInvoice,
+  initialValues,
   isLoading,
 }: CreateEditInvoiceModalProps) {
   const { register, handleSubmit, reset, formState: { errors } } = useForm<InvoiceFormData>();
@@ -48,10 +50,16 @@ export function CreateEditInvoiceModal({
           remark: editingInvoice.remark ?? '',
         });
       } else {
-        reset({ clientName: '', services: '', amount: '', description: '', remark: '' });
+        reset({
+          clientName: initialValues?.clientName ?? '',
+          services: initialValues?.services ?? '',
+          amount: initialValues?.amount ?? '',
+          description: initialValues?.description ?? '',
+          remark: initialValues?.remark ?? '',
+        });
       }
     }
-  }, [isOpen, editingInvoice, reset]);
+  }, [isOpen, editingInvoice, initialValues, reset]);
 
   const onSubmit = async (data: InvoiceFormData) => {
     await onSave({

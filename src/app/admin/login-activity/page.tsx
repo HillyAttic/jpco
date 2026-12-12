@@ -5,7 +5,7 @@ import { toast } from 'react-toastify';
 import * as Dialog from '@radix-ui/react-dialog';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { deviceLabel } from '@/lib/device-label';
-import { findClockAlerts, findClockSessions, type ClockMark } from '@/lib/clock-alerts';
+import { confirmedClockEvents, findClockAlerts, findClockSessions, type AttendanceRecord, type ClockMark } from '@/lib/clock-alerts';
 
 type EventRow = {
   id: string;
@@ -150,6 +150,7 @@ function ClockMarkCell({ mark }: { mark: ClockMark | null }) {
 export default function LoginActivityPage() {
   const [events, setEvents] = useState<EventRow[]>([]);
   const [clockEvents, setClockEvents] = useState<EventRow[]>([]);
+  const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [accounts, setAccounts] = useState<AccountRow[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -171,6 +172,7 @@ export default function LoginActivityPage() {
       const data = await response.json();
       setEvents(data.events || []);
       setClockEvents(data.clockEvents || []);
+      setRecords(data.records || []);
       setAccounts(data.accounts || []);
       setTruncated(!!data.truncated);
     } catch (error) {
@@ -194,8 +196,10 @@ export default function LoginActivityPage() {
   // Include the separately fetched clock rows so older device IDs still count.
   const clockSource = [...events, ...clockEvents];
   const users = mergeAccounts(summarize(clockSource), accounts);
-  const clockAlerts = findClockAlerts(clockSource);
-  const clockSessions = findClockSessions(clockSource);
+  // Rows from before the audit fix include rejected attempts; trust only committed ones.
+  const confirmed = confirmedClockEvents(clockSource, records);
+  const clockAlerts = findClockAlerts(confirmed);
+  const clockSessions = findClockSessions(confirmed);
   const visibleSessions = clockSessions.filter(
     (s) =>
       (uidFilter === 'all' || s.uid === uidFilter) &&

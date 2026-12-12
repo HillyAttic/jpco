@@ -117,6 +117,43 @@ const mark = (e: ClockEvent): ClockMark => ({
   deviceId: e.deviceId || null,
 });
 
+export type AttendanceRecord = { uid: string; clockIn: string; clockOut: string | null };
+
+// The audit row uses server time, the attendance record keeps the client's timestamp, so
+// allow for device clock drift and keep the row closest to the committed time.
+const CLOCK_MATCH_MS = 10 * 60 * 1000;
+
+/**
+ * Keep only clock rows the attendance record confirms. Rejected clock-out attempts (device
+ * binding, missing form) were historically written to the audit log as clock events too; this
+ * drops them so the page never reports a clock-out that never happened.
+ * ponytail: a day with no attendance record loses its clock rows — re-add the join if records
+ * are ever imported or deleted outside the attendance routes.
+ */
+export function confirmedClockEvents(events: ClockEvent[], records: AttendanceRecord[]): ClockEvent[] {
+  const byDay = new Map(records.map((r) => [`${r.uid}|${dayOf(r.clockIn)}`, r]));
+  const kept: ClockEvent[] = [];
+  const best = new Map<string, { event: ClockEvent; delta: number }>();
+
+  for (const e of events) {
+    if (e.type !== 'clock_in' && e.type !== 'clock_out') {
+      kept.push(e);
+      continue;
+    }
+    if (!e.uid || !e.timestamp) continue;
+    const day = dayOf(e.timestamp);
+    const at = e.type === 'clock_in' ? byDay.get(`${e.uid}|${day}`)?.clockIn : byDay.get(`${e.uid}|${day}`)?.clockOut;
+    if (!at) continue;
+    const delta = Math.abs(Date.parse(e.timestamp) - Date.parse(at));
+    if (delta > CLOCK_MATCH_MS) continue;
+    const key = `${e.uid}|${day}|${e.type}`;
+    const prev = best.get(key);
+    if (!prev || delta < prev.delta) best.set(key, { event: e, delta });
+  }
+
+  return [...kept, ...[...best.values()].map((b) => b.event)];
+}
+
 /** One row per account per day: which device clocked in, which clocked out. */
 export function findClockSessions(events: ClockEvent[]): ClockSession[] {
   const clock = events.filter(

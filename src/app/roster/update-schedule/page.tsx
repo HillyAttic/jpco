@@ -11,8 +11,10 @@ import { nonRecurringTaskService, NonRecurringTask } from '@/services/nonrecurri
 import { LeaveRequest } from '@/types/attendance.types';
 import { RosterEntry, MONTHS, getDaysInMonth, TaskType } from '@/types/roster.types';
 import { Button } from '@/components/ui/button';
-import { PlusCircleIcon, TrashIcon, PencilIcon, XMarkIcon, DevicePhoneMobileIcon, ComputerDesktopIcon } from '@heroicons/react/24/outline';
+import { PlusCircleIcon, TrashIcon, PencilIcon, XMarkIcon, DevicePhoneMobileIcon, ComputerDesktopIcon, MicrophoneIcon } from '@heroicons/react/24/outline';
 import { RosterMobileCalendarView } from '@/components/roster-mobile-calendar-view';
+import { VoiceCaptureModal } from '@/components/voice/VoiceCaptureModal';
+import { parseMeetingVoice } from '@/lib/voice-invoice-meeting-parser';
 
 interface CalendarDay {
   date: Date;
@@ -23,7 +25,7 @@ interface CalendarDay {
 }
 
 export default function UpdateSchedulePage() {
-  const { user, loading: authLoading, userProfile } = useEnhancedAuth();
+  const { user, loading: authLoading, userProfile, isAdmin } = useEnhancedAuth();
   const router = useRouter();
   const { openModal, closeModal } = useModal();
   const [currentMonth, setCurrentMonth] = useState(new Date().getMonth() + 1);
@@ -33,6 +35,7 @@ export default function UpdateSchedulePage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [isVoiceOpen, setIsVoiceOpen] = useState(false);
   const [showTaskTable, setShowTaskTable] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedDateTasks, setSelectedDateTasks] = useState<RosterEntry[]>([]);
@@ -326,8 +329,28 @@ export default function UpdateSchedulePage() {
     openModal();
   };
 
-  const handleTaskClick = (task: RosterEntry, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleVoiceMeeting = (transcript: string) => {
+    const parsed = parseMeetingVoice(transcript);
+    setEditingEntry(null);
+    setTaskType('single');
+    setFormData({
+      activityName: '',
+      startDate: parsed.date,
+      endDate: parsed.date,
+      notes: parsed.notes,
+      clientId: '',
+      clientName: '',
+      taskDetail: parsed.title,
+      taskDate: parsed.date,
+      timeStart: parsed.startTime,
+      timeEnd: parsed.endTime,
+    });
+    setIsVoiceOpen(false);
+    setShowModal(true);
+    openModal();
+  };
+
+  const handleTaskClick = (task: RosterEntry, e: React.MouseEvent) => {    e.stopPropagation();
     // Don't show menu for leave tasks
     if (task.taskDetail?.startsWith('OFF:')) {
       return;
@@ -561,8 +584,20 @@ export default function UpdateSchedulePage() {
           </p>
         </div>
         
-        {/* View Toggle */}
-        <div className="flex items-center space-x-2 bg-gray-100 dark:bg-gray-800 rounded-lg p-1">
+        {/* Voice + View Toggle */}
+        <div className="flex items-center gap-2">
+          {isAdmin && (
+            <Button
+              variant="outline"
+              onClick={() => setIsVoiceOpen(true)}
+              className="flex items-center gap-2"
+              aria-label="Add meeting by voice"
+            >
+              <MicrophoneIcon className="w-4 h-4" />
+              Voice
+            </Button>
+          )}
+          <div className="flex items-center space-x-2 bg-gray-100 dark:bg-gray-800 rounded-lg p-1">
           <button
             onClick={() => setViewMode('desktop')}
             className={`flex items-center space-x-2 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
@@ -585,6 +620,7 @@ export default function UpdateSchedulePage() {
             <DevicePhoneMobileIcon className="w-4 h-4" />
             <span>Mobile</span>
           </button>
+          </div>
         </div>
       </div>
 
@@ -770,6 +806,17 @@ export default function UpdateSchedulePage() {
         />
       )}
       {/* Task Form Modal */}
+      {isVoiceOpen && isAdmin && (
+        <VoiceCaptureModal
+          isOpen={isVoiceOpen}
+          onClose={() => setIsVoiceOpen(false)}
+          onTranscript={handleVoiceMeeting}
+          title="Add Meeting by Voice"
+          intro="Hold the microphone and describe the meeting. Release it when you are done, then review the prefilled form."
+          example="Schedule a meeting with the audit team tomorrow from 10 am to 11 am."
+        />
+      )}
+
       {showModal && (
         <div
           className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-2 sm:p-4"

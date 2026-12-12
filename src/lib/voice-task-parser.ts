@@ -181,6 +181,15 @@ function extractDueDate(
   return null;
 }
 
+/** Extract the first spoken calendar date (tomorrow, Friday, 15 December, …). */
+export function parseSpokenDate(
+  text: string,
+  now: Date = new Date()
+): { date: string; phrase: string } | null {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return extractDueDate(text, today);
+}
+
 function extractPriority(text: string): { priority: VoiceTaskPriority; phrase: string | null } {
   const patterns: Array<[RegExp, VoiceTaskPriority]> = [
     [/\b(urgent|asap|as soon as possible|immediately)\b/i, 'urgent'],

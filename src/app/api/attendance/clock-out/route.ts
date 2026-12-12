@@ -9,7 +9,7 @@ import { logTimeDrift } from '@/lib/time-drift-log';
 
 export async function POST(request: NextRequest) {
   try {
-    const { verifyAuthToken } = await import('@/lib/server-auth');
+    const { verifyAuthToken, logClockEvent } = await import('@/lib/server-auth');
     const authResult = await verifyAuthToken(request);
 
     if (!authResult.success || !authResult.user) {
@@ -215,6 +215,9 @@ export async function POST(request: NextRequest) {
       notes: validatedData.notes,
       deviceId: currentDeviceId,
     });
+
+    // Audit only the committed clock-out, so rejected attempts are not shown as attendance.
+    await logClockEvent(request, authResult.user.uid, authResult.user.email, userRole, 'clock_out', validatedData.recordId);
 
     return NextResponse.json(updated, { status: 200 });
   } catch (error: any) {

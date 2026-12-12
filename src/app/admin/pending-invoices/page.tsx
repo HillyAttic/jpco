@@ -23,21 +23,34 @@ import {
   DocumentTextIcon,
   ChatBubbleLeftIcon,
   CalendarIcon,
-  ClockIcon
+  ClockIcon,
+  MicrophoneIcon,
 } from '@heroicons/react/24/outline';
 import { CheckCircleIcon as CheckCircleSolidIcon } from '@heroicons/react/24/solid';
 import { pendingInvoiceService, type PendingInvoice } from '@/services/pending-invoice.service';
 import { CreateEditInvoiceModal } from '@/components/admin/CreateEditInvoiceModal';
 import { EyeIcon } from '@heroicons/react/24/outline';
 import { InvoicesAccessGate } from '@/components/admin/InvoicesAccessGate';
+import { VoiceCaptureModal } from '@/components/voice/VoiceCaptureModal';
+import { parseInvoiceVoice } from '@/lib/voice-invoice-meeting-parser';
+import { useEnhancedAuth } from '@/contexts/enhanced-auth.context';
 
 type ActiveTab = 'pending' | 'archived';
 
 export default function PendingInvoicesPage() {
+  const { isAdmin } = useEnhancedAuth();
   const [activeTab, setActiveTab] = useState<ActiveTab>('pending');
   const [invoices, setInvoices] = useState<PendingInvoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isVoiceOpen, setIsVoiceOpen] = useState(false);
+  const [voiceInitialValues, setVoiceInitialValues] = useState<{
+    clientName: string;
+    services: string;
+    amount: string;
+    description: string;
+    remark: string;
+  } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState<PendingInvoice | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -66,11 +79,27 @@ export default function PendingInvoicesPage() {
 
   const handleCreate = () => {
     setEditingInvoice(null);
+    setVoiceInitialValues(null);
     setIsModalOpen(true);
   };
 
   const handleEdit = (invoice: PendingInvoice) => {
     setEditingInvoice(invoice);
+    setVoiceInitialValues(null);
+    setIsModalOpen(true);
+  };
+
+  const handleVoiceInvoice = (transcript: string) => {
+    const parsed = parseInvoiceVoice(transcript);
+    setEditingInvoice(null);
+    setVoiceInitialValues({
+      clientName: parsed.clientName,
+      services: parsed.services,
+      amount: parsed.amount,
+      description: parsed.description,
+      remark: parsed.remark,
+    });
+    setIsVoiceOpen(false);
     setIsModalOpen(true);
   };
 
@@ -157,10 +186,23 @@ export default function PendingInvoicesPage() {
             Manage invoice requests
           </p>
         </div>
-        <Button onClick={handleCreate} className="flex items-center justify-center gap-2 w-full sm:w-auto">
-          <PlusCircleIcon className="w-5 h-5" />
-          New Invoice
-        </Button>
+        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+          {isAdmin && (
+            <Button
+              variant="outline"
+              onClick={() => setIsVoiceOpen(true)}
+              className="flex items-center justify-center gap-2 w-full sm:w-auto"
+              aria-label="Create invoice by voice"
+            >
+              <MicrophoneIcon className="w-5 h-5" />
+              Voice Invoice
+            </Button>
+          )}
+          <Button onClick={handleCreate} className="flex items-center justify-center gap-2 w-full sm:w-auto">
+            <PlusCircleIcon className="w-5 h-5" />
+            New Invoice
+          </Button>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -356,11 +398,26 @@ export default function PendingInvoicesPage() {
       {/* Create/Edit Modal */}
       <CreateEditInvoiceModal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          setIsModalOpen(false);
+          setVoiceInitialValues(null);
+        }}
         onSave={handleSave}
         editingInvoice={editingInvoice}
+        initialValues={voiceInitialValues ?? undefined}
         isLoading={isSaving}
       />
+
+      {isVoiceOpen && isAdmin && (
+        <VoiceCaptureModal
+          isOpen={isVoiceOpen}
+          onClose={() => setIsVoiceOpen(false)}
+          onTranscript={handleVoiceInvoice}
+          title="New Invoice by Voice"
+          intro="Hold the microphone and describe the invoice. Release it when you are done, then review the prefilled form."
+          example="Create an invoice for Acme Traders for GST filing, amount five thousand rupees, remark urgent."
+        />
+      )}
 
       {/* View Invoice Modal */}
       <Dialog open={!!viewingInvoice} onOpenChange={(open) => !open && setViewingInvoice(null)}>

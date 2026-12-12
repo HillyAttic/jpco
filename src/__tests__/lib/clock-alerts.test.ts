@@ -1,4 +1,4 @@
-import { findClockAlerts, findClockSessions, type ClockEvent } from '@/lib/clock-alerts';
+import { confirmedClockEvents, findClockAlerts, findClockSessions, type ClockEvent } from '@/lib/clock-alerts';
 
 function event(overrides: Partial<ClockEvent>): ClockEvent {
   return {
@@ -75,4 +75,36 @@ it('marks same-device sessions and leaves an incomplete session when there is no
 
   expect(sessions.find((s) => s.uid === 'u1')!.mismatch).toBe(false);
   expect(sessions.find((s) => s.uid === 'u2')!.clockOut).toBeNull();
+});
+
+const record = (overrides: Partial<{ uid: string; clockIn: string; clockOut: string | null }>) => ({
+  uid: 'u1',
+  clockIn: '2026-01-15T09:00:01.000Z',
+  clockOut: '2026-01-15T18:00:02.000Z' as string | null,
+  ...overrides,
+});
+
+it('drops a clock-out the attendance record never committed', () => {
+  const confirmed = confirmedClockEvents([
+    event({ type: 'clock_in', timestamp: '2026-01-15T09:00:01.500Z' }),
+    event({ type: 'clock_out', deviceId: 'dev-b', timestamp: '2026-01-15T18:00:00.000Z' }),
+  ], [record({ clockOut: null })]);
+
+  expect(confirmed.map((e) => e.type)).toEqual(['clock_in']);
+  expect(findClockSessions(confirmed)[0].clockOut).toBeNull();
+  expect(findClockAlerts(confirmed)).toEqual([]);
+});
+
+it('keeps the clock row closest to the committed time and drops unconfirmed ones', () => {
+  const confirmed = confirmedClockEvents([
+    event({ type: 'clock_out', deviceId: 'dev-a', timestamp: '2026-01-15T18:00:03.000Z' }),
+    event({ type: 'clock_out', deviceId: 'dev-b', timestamp: '2026-01-15T18:05:00.000Z' }),
+  ], [record({ clockOut: '2026-01-15T18:00:02.000Z' })]);
+
+  expect(confirmed).toHaveLength(1);
+  expect(confirmed[0].deviceId).toBe('dev-a');
+});
+
+it('drops clock rows for a day with no attendance record', () => {
+  expect(confirmedClockEvents([event({})], [])).toEqual([]);
 });

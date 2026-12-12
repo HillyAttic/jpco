@@ -55,6 +55,8 @@ export function requestMeta(request: NextRequest) {
  * Audit trail of which account was used from which device / IP.
  * Runs on every verified request; a row is written only on a new login session,
  * a sign-in session, an IP change, or once per ACTIVITY_TTL per device.
+ * Clock in/out rows are not written here: this runs before the attendance route
+ * decides, so a rejected clock-out would be recorded as one. See logClockEvent.
  * ponytail: dedupe state is per-instance, so another server instance can still log
  * a duplicate session — use Firestore/Redis if exact cross-instance counts are needed.
  */
@@ -74,15 +76,11 @@ export async function logActivity(
     const sessionKey = `${uid}|${authTime}`;
     for (const [k, ts] of loggedSessions) if (now - ts > SESSION_CACHE_TTL) loggedSessions.delete(k);
 
-    let type: 'login' | 'ip_change' | 'activity' | 'clock_in' | 'clock_out' | null = null;
-    const path = request.nextUrl.pathname;
-    if (path.startsWith('/api/attendance/clock-in')) type = 'clock_in';
-    else if (path.startsWith('/api/attendance/clock-out')) type = 'clock_out';
-    else if ((!prev || prev.authTime !== authTime) && loggedSessions.get(sessionKey) !== authTime) {
+    let type: 'login' | 'ip_change' | 'activity' | null = null;
+    if ((!prev || prev.authTime !== authTime) && loggedSessions.get(sessionKey) !== authTime) {
       type = 'login';
       loggedSessions.set(sessionKey, authTime);
     } else if (!prev || prev.ip !== meta.ip) type = 'ip_change';
-    // Attendance calls are always logged: they prove which device / IP clocked the account in
     else if (prev && now - prev.ts > ACTIVITY_TTL) type = 'activity';
     if (!type) return;
 
@@ -107,6 +105,35 @@ export async function logActivity(
   } catch (error) {
     // Auditing must never break the request it audits
     console.error('login activity log failed:', error);
+  }
+}
+
+/**
+ * Audit a clock in/out that the attendance route actually committed. Called by the route
+ * after the write succeeds, so rejected attempts (device binding, missing form) never
+ * appear as clock events. `recordId` links the row to the attendance record.
+ */
+export async function logClockEvent(
+  request: NextRequest,
+  uid: string,
+  email: string | null,
+  role: UserRole,
+  type: 'clock_in' | 'clock_out',
+  recordId: string
+) {
+  try {
+    const { adminDb } = await import('@/lib/firebase-admin');
+    await adminDb.collection('login_activity').add({
+      uid,
+      email,
+      role,
+      type,
+      ...requestMeta(request),
+      recordId,
+      timestamp: new Date(),
+    });
+  } catch (error) {
+    console.error('clock activity log failed:', error);
   }
 }
 

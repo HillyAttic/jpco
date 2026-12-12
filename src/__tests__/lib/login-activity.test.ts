@@ -20,7 +20,7 @@ jest.mock('@/lib/firebase-admin', () => {
 });
 
 import { NextRequest } from 'next/server';
-import { verifyAuthToken } from '@/lib/server-auth';
+import { logClockEvent, verifyAuthToken } from '@/lib/server-auth';
 
 const { __mocks } = jest.requireMock('@/lib/firebase-admin') as any;
 const { verifyIdToken, profileGet, add } = __mocks;
@@ -82,14 +82,20 @@ it('logs a new sign-in on a known device, and an IP change', async () => {
   expect(types).toEqual(['login', 'login', 'login', 'ip_change']);
 });
 
-it('always logs clock in / clock out so the device is on record', async () => {
+it('does not record a request to the clock endpoints until it commits', async () => {
   await call('/api/attendance/clock-in', '1.1.1.1', PHONE);
   await call('/api/attendance/clock-out', '1.1.1.1', PHONE);
-  expect(add.mock.calls.map((c: any[]) => [c[0].type, c[0].path])).toEqual([
-    ['clock_in', '/api/attendance/clock-in'],
-    ['clock_out', '/api/attendance/clock-out'],
-  ]);
-  expect(add.mock.calls[0][0].deviceId).toBe('device-1234');
+  expect(add.mock.calls.map((c: any[]) => c[0].type)).toEqual(['login']);
+});
+
+it('records a committed clock event with its attendance record id', async () => {
+  const request = new NextRequest('http://localhost/api/attendance/clock-in', {
+    headers: { 'x-forwarded-for': '1.1.1.1', 'user-agent': PHONE, 'x-device-id': 'device-1234' },
+  });
+  await logClockEvent(request, 'u1', 'e@example.com', 'employee', 'clock_in', 'rec-1');
+  expect(add).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'clock_in', recordId: 'rec-1', uid: 'u1', deviceId: 'device-1234', ip: '1.1.1.1',
+  }));
 });
 
 it('still authenticates when the audit write fails', async () => {

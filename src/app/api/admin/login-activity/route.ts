@@ -67,6 +67,30 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
       console.error('login activity: clock query failed:', error);
     }
 
+    // Clock rows logged before the fix include rejected attempts (device binding, missing
+    // form), so the page checks each clock event against the attendance record it claims.
+    const records: { uid: string; clockIn: string; clockOut: string | null }[] = [];
+    try {
+      const attendance = await adminDb.collection('attendance-records')
+        .where('clockIn', '>=', start)
+        .where('clockIn', '<=', end)
+        .limit(5000)
+        .get();
+      for (const doc of attendance.docs) {
+        const d: any = doc.data();
+        const clockIn = d.clockIn?.toDate?.();
+        if (!clockIn) continue;
+        records.push({
+          uid: d.employeeId,
+          clockIn: clockIn.toISOString(),
+          clockOut: d.clockOut?.toDate?.().toISOString() ?? null,
+        });
+      }
+    } catch (error) {
+      // The audit trail is still useful without the attendance check
+      console.error('login activity: attendance lookup failed:', error);
+    }
+
     // Every sign-in (web, PWA, mobile) updates Firebase Auth's lastSignInTime,
     // so listing Auth users surfaces accounts that have no audit rows yet.
     const accounts: { uid: string; email: string; role: string; lastSignIn: string }[] = [];
@@ -120,6 +144,7 @@ export const GET = withAdminAuth(async (request: NextRequest) => {
     return NextResponse.json({
       events: eventsWithNames,
       clockEvents: clockEventsWithNames,
+      records,
       accounts: accountsWithNames,
       truncated: events.length === 1000,
     });
