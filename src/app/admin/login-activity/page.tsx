@@ -51,7 +51,7 @@ type AccountRow = {
 };
 
 const TYPE_LABEL: Record<EventRow['type'], string> = {
-  login: 'Login',
+  login: 'Sign in',
   ip_change: 'IP changed',
   activity: 'Activity',
   logout: 'Logout',
@@ -112,6 +112,25 @@ export function summarize(events: EventRow[]): UserSummary[] {
   // IP changes are expected on mobile networks; only distinct device IDs mean devices.
   for (const u of users.values()) u.flagged = u.deviceIds.length > 1;
   return [...users.values()];
+}
+
+const SIGN_IN_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * One row per real sign-in. A row counts as a sign-in only when it was logged close to the
+ * token's auth_time; the same session can otherwise be logged again by another server
+ * instance, or by a request made hours after signing in.
+ */
+export function signInRows(events: EventRow[]): EventRow[] {
+  const seen = new Set<string>();
+  return events.filter((e) => {
+    if (e.type !== 'login' || e.authTime == null) return true;
+    if (!e.timestamp || Math.abs(Date.parse(e.timestamp) - e.authTime * 1000) > SIGN_IN_WINDOW_MS) return false;
+    const key = `${e.uid}|${e.authTime}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** Add accounts known only to Firebase Auth (no audit row yet), then sort. */
@@ -194,8 +213,9 @@ export default function LoginActivityPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Include the separately fetched clock rows so older device IDs still count.
-  const clockSource = [...events, ...clockEvents];
+  // Include the separately fetched clock rows so older device IDs still count; the two
+  // queries overlap, so keep one row per audit id.
+  const clockSource = signInRows([...new Map([...events, ...clockEvents].map((e) => [e.id, e])).values()]);
   const users = mergeAccounts(summarize(clockSource), accounts);
   // Rows from before the audit fix include rejected attempts; trust only committed ones.
   const confirmed = confirmedClockEvents(clockSource, records);
@@ -206,7 +226,7 @@ export default function LoginActivityPage() {
       (uidFilter === 'all' || s.uid === uidFilter) &&
       (!email || s.email.toLowerCase().includes(email.toLowerCase()) || s.account.toLowerCase().includes(email.toLowerCase()))
   );
-  const visible = events.filter(
+  const visible = clockSource.filter(
     (e) => (uidFilter === 'all' || e.uid === uidFilter) && (!email || (e.email || '').toLowerCase().includes(email.toLowerCase()))
   );
   const failedLogins = visible.filter((e) => e.type === 'login_failed');
@@ -217,7 +237,7 @@ export default function LoginActivityPage() {
       <div className="mb-4 sm:mb-6">
         <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Login Activity</h1>
         <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400">
-          Every account login per device and IP, including failed attempts and clock in/out. An account used from more than one unique device ID is flagged; IP changes alone are not.
+          Every account sign-in per device and IP, including failed attempts and clock in/out. An account used from more than one unique device ID is flagged; IP changes alone are not.
         </p>
       </div>
 
@@ -389,7 +409,7 @@ export default function LoginActivityPage() {
                 <tr>
                   <th className="px-4 py-3">Account</th>
                   <th className="px-4 py-3">Role</th>
-                  <th className="px-4 py-3">Logins (recorded)</th>
+                  <th className="px-4 py-3">Sign-ins (recorded)</th>
                   <th className="px-4 py-3">Devices</th>
                   <th className="px-4 py-3">IP addresses</th>
                   <th className="px-4 py-3">Last seen</th>

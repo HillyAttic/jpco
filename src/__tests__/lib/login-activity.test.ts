@@ -28,7 +28,10 @@ const { verifyIdToken, profileGet, add } = __mocks;
 const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120 Mobile';
 const LAPTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120';
 
-function call(path: string, ip: string, userAgent: string, authTime = 1000, deviceId = 'device-1234') {
+// Fixed "now" so two calls in one test share a session unless a test says otherwise.
+const NOW = Math.floor(Date.now() / 1000);
+
+function call(path: string, ip: string, userAgent: string, authTime = NOW, deviceId = 'device-1234') {
   verifyIdToken.mockResolvedValue({ uid: `u${n}`, email: 'e@example.com', auth_time: authTime });
   const request = new NextRequest(`http://localhost${path}`, {
     headers: { authorization: 'Bearer t', 'x-forwarded-for': `${ip}, 10.0.0.1`, 'user-agent': userAgent, 'x-device-id': deviceId },
@@ -45,7 +48,7 @@ beforeEach(() => {
   add.mockResolvedValue({});
 });
 
-it('logs the first request from a device as a login', async () => {
+it('logs a fresh sign-in as a login', async () => {
   await call('/api/tasks', '1.1.1.1', PHONE);
   expect(add).toHaveBeenCalledTimes(1);
   expect(add.mock.calls[0][0]).toMatchObject({ type: 'login', uid: 'u1', email: 'e@example.com', ip: '1.1.1.1', userAgent: PHONE });
@@ -59,8 +62,9 @@ it('does not count a token reused on another device as another login', async () 
 });
 
 it('separates devices that have the same user agent', async () => {
-  await call('/api/tasks', '1.1.1.1', PHONE, 1000, 'phone-one');
-  await call('/api/tasks', '1.1.1.1', PHONE, 2000, 'phone-two');
+  const t = NOW;
+  await call('/api/tasks', '1.1.1.1', PHONE, t, 'phone-one');
+  await call('/api/tasks', '1.1.1.1', PHONE, t + 1, 'phone-two');
   expect(add).toHaveBeenCalledTimes(2);
   expect(add.mock.calls[1][0]).toMatchObject({ type: 'login', deviceId: 'phone-two' });
 });
@@ -73,13 +77,28 @@ it('deduplicates repeated login writes for the same token', async () => {
 });
 
 it('logs a new sign-in on a known device, and an IP change', async () => {
+  const t = NOW;
   await call('/api/tasks', '1.1.1.1', PHONE);
   await call('/api/tasks', '1.1.1.1', PHONE); // same session, same IP: silent
-  await call('/api/tasks', '1.1.1.1', PHONE, 2000);
-  await call('/api/tasks', '1.1.1.1', PHONE, 8000);
-  await call('/api/tasks', '3.3.3.3', PHONE, 8000);
+  await call('/api/tasks', '1.1.1.1', PHONE, t + 1);
+  await call('/api/tasks', '1.1.1.1', PHONE, t + 2);
+  await call('/api/tasks', '3.3.3.3', PHONE, t + 2);
   const types = add.mock.calls.map((c: any[]) => c[0].type);
   expect(types).toEqual(['login', 'login', 'login', 'ip_change']);
+});
+
+it('does not log a login for a session that signed in long ago', async () => {
+  const old = NOW - 3600;
+  await call('/api/tasks', '1.1.1.1', PHONE, old);
+  await call('/api/tasks', '1.1.1.1', PHONE, old);
+  expect(add).not.toHaveBeenCalled();
+});
+
+it('logs an IP change for the same long-lived session', async () => {
+  const old = NOW - 3600;
+  await call('/api/tasks', '1.1.1.1', PHONE, old); // first sighting is silent
+  await call('/api/tasks', '2.2.2.2', PHONE, old);
+  expect(add.mock.calls.map((c: any[]) => c[0].type)).toEqual(['ip_change']);
 });
 
 it('does not record a request to the clock endpoints until it commits', async () => {

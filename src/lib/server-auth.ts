@@ -34,6 +34,8 @@ export function invalidateProfileCache(uid: string): void {
 // The device ID stops two phones with the same browser user agent sharing login state.
 const seenDevices = new Map<string, { ts: number; ip: string | null; authTime: number }>();
 const ACTIVITY_TTL = 10 * 60 * 1000;
+// How close a request's token auth_time must be to count as the sign-in itself.
+const SIGN_IN_WINDOW_S = 10 * 60;
 // Login rows can be repeated by concurrent requests or another server instance.
 // Remember their stable token timestamp so one sign-in is not counted twice.
 const loggedSessions = new Map<string, number>();
@@ -77,12 +79,19 @@ export async function logActivity(
     for (const [k, ts] of loggedSessions) if (now - ts > SESSION_CACHE_TTL) loggedSessions.delete(k);
 
     let type: 'login' | 'ip_change' | 'activity' | null = null;
-    if ((!prev || prev.authTime !== authTime) && loggedSessions.get(sessionKey) !== authTime) {
+    // A sign-in is a fresh token, not "the first request this server instance has seen":
+    // the latter turns every serverless instance's first request into a fake login row.
+    const freshSignIn = authTime > 0 && now / 1000 - authTime < SIGN_IN_WINDOW_S;
+    if (freshSignIn && !loggedSessions.has(sessionKey)) {
       type = 'login';
-      loggedSessions.set(sessionKey, authTime);
-    } else if (!prev || prev.ip !== meta.ip) type = 'ip_change';
+      loggedSessions.set(sessionKey, now);
+    } else if (prev && prev.ip !== meta.ip) type = 'ip_change';
     else if (prev && now - prev.ts > ACTIVITY_TTL) type = 'activity';
-    if (!type) return;
+    if (!type) {
+      // Remember a device seen for the first time without writing a row for it.
+      if (!prev) seenDevices.set(key, { ts: now, ip: meta.ip, authTime });
+      return;
+    }
 
     seenDevices.set(key, { ts: now, ip: meta.ip, authTime });
     if (seenDevices.size > 10000) {

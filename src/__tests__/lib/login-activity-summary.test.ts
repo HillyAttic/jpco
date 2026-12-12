@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 
-import { summarize } from '@/app/admin/login-activity/page';
+import { signInRows, summarize } from '@/app/admin/login-activity/page';
 
 const base = { uid: 'u1', email: 'e@example.com', role: 'employee' };
 
@@ -34,4 +34,17 @@ it('pairs each device label with its own ID', () => {
   expect(user.devices[1]).toContain('Windows 10/11');
   expect(user.devices[1]).toContain('#phone-t');
   expect(user.flagged).toBe(true);
+});
+
+it('keeps one row per real sign-in and drops rows logged long after auth_time', () => {
+  const at = Math.floor(Date.parse('2026-12-09T10:00:00Z') / 1000);
+  const row = (id: string, authTime: number, timestamp: string) =>
+    ({ ...base, id, type: 'login', authTime, deviceId: 'phone-one', userAgent: 'Android 10; Chrome', timestamp });
+  const rows = [
+    row('a', at, '2026-12-09T10:00:05Z'),
+    row('b', at, '2026-12-09T11:30:00Z'), // another instance's late duplicate
+    row('c', at, '2026-12-09T10:00:20Z'), // duplicate
+    row('d', at + 3600, '2026-12-09T11:00:10Z'), // a real later sign-in
+  ];
+  expect(signInRows(rows as any).map((e) => e.id)).toEqual(['a', 'd']);
 });
