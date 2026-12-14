@@ -25,6 +25,7 @@ import {
   CalendarIcon,
   ClockIcon,
   MicrophoneIcon,
+  UserGroupIcon,
 } from '@heroicons/react/24/outline';
 import { CheckCircleIcon as CheckCircleSolidIcon } from '@heroicons/react/24/solid';
 import { pendingInvoiceService, type PendingInvoice } from '@/services/pending-invoice.service';
@@ -32,6 +33,8 @@ import { CreateEditInvoiceModal } from '@/components/admin/CreateEditInvoiceModa
 import { EyeIcon } from '@heroicons/react/24/outline';
 import { InvoicesAccessGate } from '@/components/admin/InvoicesAccessGate';
 import { VoiceCaptureModal } from '@/components/voice/VoiceCaptureModal';
+import { NrtAccessModal } from '@/components/admin/NrtAccessModal';
+import { NrtReviewSection } from '@/components/admin/NrtReviewSection';
 import { parseInvoiceVoice } from '@/lib/voice-invoice-meeting-parser';
 import { useEnhancedAuth } from '@/contexts/enhanced-auth.context';
 
@@ -43,6 +46,7 @@ export default function PendingInvoicesPage() {
   const [invoices, setInvoices] = useState<PendingInvoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isNrtAccessOpen, setIsNrtAccessOpen] = useState(false);
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
   const [voiceInitialValues, setVoiceInitialValues] = useState<{
     clientName: string;
@@ -190,6 +194,17 @@ export default function PendingInvoicesPage() {
           {isAdmin && (
             <Button
               variant="outline"
+              onClick={() => setIsNrtAccessOpen(true)}
+              className="flex items-center justify-center gap-2 w-full sm:w-auto"
+              aria-label="Assign NRT invoice access"
+            >
+              <UserGroupIcon className="w-5 h-5" />
+              NRT Access
+            </Button>
+          )}
+          {isAdmin && (
+            <Button
+              variant="outline"
               onClick={() => setIsVoiceOpen(true)}
               className="flex items-center justify-center gap-2 w-full sm:w-auto"
               aria-label="Create invoice by voice"
@@ -249,6 +264,16 @@ export default function PendingInvoicesPage() {
         </div>
       </div>
 
+      {/* Upper grid: invoices created by the admin */}
+      <div className="mb-3">
+        <h2 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white">
+          {activeTab === 'archived' ? 'Archived Invoices' : 'Invoices'}
+        </h2>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+          Created by admin
+        </p>
+      </div>
+
       {/* Content */}
       {loading ? (
         <div className="flex items-center justify-center py-16">
@@ -271,7 +296,7 @@ export default function PendingInvoicesPage() {
           {invoices.map((invoice) => (
             <div
               key={invoice.id}
-              className={`bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-5 shadow-sm hover:shadow-md transition-shadow ${
+              className={`bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col ${
                 activeTab === 'archived' ? 'opacity-80' : ''
               }`}
             >
@@ -327,7 +352,7 @@ export default function PendingInvoicesPage() {
               </div>
 
               {/* Actions */}
-              <div className="pt-3 border-t border-gray-100 dark:border-gray-700">
+              <div className="mt-auto pt-3 border-t border-gray-100 dark:border-gray-700">
                 {activeTab === 'pending' ? (
                   <div className="grid grid-cols-2 gap-1.5">
                     <Button
@@ -395,6 +420,9 @@ export default function PendingInvoicesPage() {
         </div>
       )}
 
+      {/* Employee-submitted NRT invoices, reviewed here by the admin */}
+      {isAdmin && activeTab === 'pending' && <NrtReviewSection onMoved={fetchInvoices} />}
+
       {/* Create/Edit Modal */}
       <CreateEditInvoiceModal
         isOpen={isModalOpen}
@@ -418,6 +446,8 @@ export default function PendingInvoicesPage() {
           example="Create an invoice for Acme Traders for GST filing, amount five thousand rupees, remark urgent."
         />
       )}
+
+      <NrtAccessModal isOpen={isNrtAccessOpen} onClose={() => setIsNrtAccessOpen(false)} />
 
       {/* View Invoice Modal */}
       <Dialog open={!!viewingInvoice} onOpenChange={(open) => !open && setViewingInvoice(null)}>

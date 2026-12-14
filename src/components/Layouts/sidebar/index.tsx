@@ -30,6 +30,8 @@ export function Sidebar() {
   const [slipCheckDone, setSlipCheckDone] = useState(false);
   const [hasAccessibleLetters, setHasAccessibleLetters] = useState<boolean | null>(null);
   const [letterCheckDone, setLetterCheckDone] = useState(false);
+  const [hasNrtAccess, setHasNrtAccess] = useState<boolean | null>(null);
+  const [nrtCheckDone, setNrtCheckDone] = useState(false);
 
   const toggleSection = (label: string) => {
     setCollapsedSections((prev) =>
@@ -128,6 +130,29 @@ export function Sidebar() {
     );
 
     return () => { unsubscribe(); };
+  }, [user]);
+
+  // Show the NRT Invoices tab only to admins and employees granted access
+  useEffect(() => {
+    if (!user) return;
+
+    let cancelled = false;
+    authenticatedFetch('/api/nrt-invoices/access')
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        setHasNrtAccess(!!data.hasAccess);
+        setNrtCheckDone(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setHasNrtAccess(false);
+        setNrtCheckDone(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
   useEffect(() => {
@@ -287,6 +312,10 @@ export function Sidebar() {
                 // Handle dynamic visibility for Relieving Letter — hidden if user has no accessible letters
                 if (item.dynamicVisibility && item.url === '/relieving-letter') {
                   return letterCheckDone && hasAccessibleLetters === true;
+                }
+                // Handle dynamic visibility for NRT Invoices — grants are managed by admins
+                if (item.dynamicVisibility && item.url === '/nrt-invoices') {
+                  return nrtCheckDone && hasNrtAccess === true;
                 }
                 // Filter out items that require specific roles
                 if (item.requiresRole) {

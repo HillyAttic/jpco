@@ -150,6 +150,13 @@ export const NAV_DATA = [
         items: [],
         dynamicVisibility: true, // Visibility controlled by MIS config
       },
+      {
+        title: "NRT Invoices",
+        url: "/nrt-invoices",
+        icon: Icons.InvoiceIcon,
+        items: [],
+        dynamicVisibility: true, // Visible to admins and employees granted access
+      },
     ],
   },
   {
