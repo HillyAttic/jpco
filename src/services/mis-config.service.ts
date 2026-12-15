@@ -33,6 +33,7 @@ export interface MISConfiguration {
   createdAt: Timestamp;
   createdBy: string;
   formRequiredForClockout?: boolean; // LEGACY - now per-form in mappings
+  disableClockOutDeviceLock?: boolean; // Admin toggle: allow clock-out from any device
 }
 
 export interface MISConfigUpdate {
@@ -49,6 +50,7 @@ export interface MISConfigUpdate {
 
   // UNCHANGED
   sheetAssignedUsers?: string[];
+  disableClockOutDeviceLock?: boolean;
   updatedBy: string;
 }
 
@@ -142,6 +144,10 @@ export class MISConfigService {
       updateData.formRequiredForClockout = updates.formRequiredForClockout;
     }
 
+    if (updates.disableClockOutDeviceLock !== undefined) {
+      updateData.disableClockOutDeviceLock = updates.disableClockOutDeviceLock;
+    }
+
     if (!doc.exists) {
       const newConfig: MISConfiguration = {
         formToUserMappings: updates.formToUserMappings || [],
@@ -158,6 +164,7 @@ export class MISConfigService {
         createdAt: now,
         createdBy: updates.updatedBy,
         formRequiredForClockout: updates.formRequiredForClockout ?? false,
+        disableClockOutDeviceLock: updates.disableClockOutDeviceLock ?? false,
       };
       await docRef.set(newConfig);
       return newConfig;

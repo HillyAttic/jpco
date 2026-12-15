@@ -47,8 +47,11 @@ export async function POST(request: NextRequest) {
       return ErrorResponses.forbidden('You can only clock out yourself');
     }
 
-    // One-device binding: only the device that clocked in today may clock out.
+    // One-device binding: only the device that clocked in today may clock out,
+    // unless an admin has turned the lock off on /admin/login-activity.
     // The device id comes from the signed, HttpOnly cookie set at clock-in.
+    const misConfig = await misConfigService.getMISConfig();
+    const deviceLockDisabled = misConfig?.disableClockOutDeviceLock === true;
     const boundDeviceId = (record as any).deviceId as string | null | undefined;
     const recordDay = attendanceDay(record.clockIn as Date);
     const deviceToken = readDeviceToken(request.cookies.get(DEVICE_COOKIE)?.value);
@@ -60,7 +63,7 @@ export async function POST(request: NextRequest) {
         ? body.deviceId
         : null;
 
-    if (boundDeviceId && (!tokenMatches || deviceToken!.deviceId !== boundDeviceId)) {
+    if (!deviceLockDisabled && boundDeviceId && (!tokenMatches || deviceToken!.deviceId !== boundDeviceId)) {
       return NextResponse.json(
         {
           error: 'Device Mismatch',
@@ -75,7 +78,6 @@ export async function POST(request: NextRequest) {
     console.log('[Clock-out API] Checking form submission requirement');
     console.log('[Clock-out API] User ID:', authResult.user.uid);
 
-    const misConfig = await misConfigService.getMISConfig();
     console.log('[Clock-out API] MIS Config:', {
       exists: !!misConfig,
       formToUserMappingsCount: misConfig?.formToUserMappings?.length,

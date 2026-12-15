@@ -93,6 +93,13 @@ it('rejects clock-out without the device cookie', async () => {
   expect(service.clockOut).not.toHaveBeenCalled();
 });
 
+it('allows clock-out from a different device when the admin disabled the lock', async () => {
+  (misConfigService.getMISConfig as jest.Mock).mockResolvedValue({ disableClockOutDeviceLock: true });
+  const response = await clockOut(request('/api/attendance/clock-out', clockOutBody));
+  expect(response.status).toBe(200);
+  expect(service.clockOut).toHaveBeenCalled();
+});
+
 it('allows clock-out for records made before binding existed, and stamps the device', async () => {
   service.getRecord.mockResolvedValue({ ...record } as any);
   const cookie = `${DEVICE_COOKIE}=${createDeviceToken(UID, 'device-a')}`;

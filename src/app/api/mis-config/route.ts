@@ -40,6 +40,7 @@ export const GET = withAuth(async (request: AuthenticatedRequest) => {
           dailyFormTemplateId: config.dailyFormTemplateId || '',
           formAssignedUsers: config.formAssignedUsers || [],
           formRequiredForClockout: config.formRequiredForClockout || false,
+          disableClockOutDeviceLock: config.disableClockOutDeviceLock || false,
         },
       });
     }
@@ -105,7 +106,15 @@ export const PUT = withAdminAuth(async (request: AuthenticatedRequest) => {
       dailyFormTemplateId,
       formAssignedUsers,
       formRequiredForClockout,
+      disableClockOutDeviceLock,
     } = body;
+
+    if (disableClockOutDeviceLock !== undefined && typeof disableClockOutDeviceLock !== 'boolean') {
+      return NextResponse.json(
+        { success: false, error: 'disableClockOutDeviceLock must be a boolean' },
+        { status: 400 }
+      );
+    }
 
     // Validate formToUserMappings if provided
     if (formToUserMappings !== undefined) {
@@ -229,6 +238,7 @@ export const PUT = withAdminAuth(async (request: AuthenticatedRequest) => {
       dailyFormTemplateId,
       formAssignedUsers,
       formRequiredForClockout,
+      disableClockOutDeviceLock,
       updatedBy: user.uid,
     });
 

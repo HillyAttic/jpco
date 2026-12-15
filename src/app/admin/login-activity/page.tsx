@@ -5,6 +5,7 @@ import { toast } from 'react-toastify';
 import * as Dialog from '@radix-ui/react-dialog';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { deviceLabel } from '@/lib/device-label';
+import { authenticatedFetch } from '@/lib/api-client';
 import { confirmedClockEvents, findClockAlerts, findClockSessions, type AttendanceRecord, type ClockMark } from '@/lib/clock-alerts';
 
 type EventRow = {
@@ -179,6 +180,8 @@ export default function LoginActivityPage() {
   const [email, setEmail] = useState('');
   const [uidFilter, setUidFilter] = useState('all');
   const [failedModalOpen, setFailedModalOpen] = useState(false);
+  const [deviceLockDisabled, setDeviceLockDisabled] = useState(false);
+  const [savingLock, setSavingLock] = useState(false);
 
   const load = async (f = from, t = to) => {
     const params = new URLSearchParams();
@@ -210,8 +213,32 @@ export default function LoginActivityPage() {
     setFrom(f);
     setTo(t);
     load(f, t);
+    authenticatedFetch('/api/mis-config')
+      .then((r) => r.json())
+      .then((d) => { if (d.success && d.data) setDeviceLockDisabled(!!d.data.disableClockOutDeviceLock); })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const toggleDeviceLock = async () => {
+    const next = !deviceLockDisabled;
+    setSavingLock(true);
+    try {
+      const response = await authenticatedFetch('/api/mis-config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ disableClockOutDeviceLock: next }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.error || 'Failed to update clock-out lock');
+      setDeviceLockDisabled(next);
+      toast.success(next ? 'Clock-out device lock disabled' : 'Clock-out device lock enabled');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update clock-out lock');
+    } finally {
+      setSavingLock(false);
+    }
+  };
 
   // Include the separately fetched clock rows so older device IDs still count; the two
   // queries overlap, so keep one row per audit id.
@@ -239,6 +266,29 @@ export default function LoginActivityPage() {
         <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400">
           Every account sign-in per device and IP, including failed attempts and clock in/out. An account used from more than one unique device ID is flagged; IP changes alone are not.
         </p>
+      </div>
+
+      <div className={`${cardClass} mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3`}>
+        <div>
+          <div className="font-semibold text-gray-900 dark:text-white">
+            Clock-out device lock: {deviceLockDisabled ? 'Disabled' : 'Enabled'}
+          </div>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            {deviceLockDisabled
+              ? 'Anyone clocked in today can clock out from any device.'
+              : 'Only the device that clocked in today can clock out.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={toggleDeviceLock}
+          disabled={savingLock}
+          className={`px-4 py-2 text-sm rounded-lg text-white transition disabled:opacity-50 ${
+            deviceLockDisabled ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'
+          }`}
+        >
+          {savingLock ? 'Saving...' : deviceLockDisabled ? 'Enable clock-out lock' : 'Disable clock-out lock'}
+        </button>
       </div>
 
       <div className={`${cardClass} mb-4 sm:mb-6`}>
