@@ -27,6 +27,13 @@ export const setUserClaims = onCall(async (request) => {
     throw new HttpsError("unauthenticated", "User must be authenticated");
   }
 
+  // Only admins may set custom claims — claims override the Firestore role,
+  // so an unchecked caller could grant themselves admin.
+  const callerDoc = await admin.firestore().collection("users").doc(request.auth.uid).get();
+  if (callerDoc.data()?.role !== "admin") {
+    throw new HttpsError("permission-denied", "Only admins can set user claims");
+  }
+
   const { uid, role, permissions } = request.data;
 
   if (!uid || !role) {
