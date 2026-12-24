@@ -172,8 +172,20 @@ export function useVoiceCapture() {
     }
     audioContextRef.current = context;
 
-    // Open the event stream first so the server session is ready before
-    // the first audio chunk is sent.
+    // Ask for the microphone first: the permission prompt must come
+    // immediately on press, before any network round-trip.
+    const stream = await requestMicrophone();
+    if (!stream || !holdingRef.current || abortedRef.current) {
+      setRequesting(false);
+      stream?.getTracks().forEach((track) => track.stop());
+      releaseResources();
+      startingRef.current = false;
+      return;
+    }
+    streamRef.current = stream;
+
+    // Open the event stream so the server session is ready before the
+    // first audio chunk is sent.
     let session: TranscriptionSession;
     try {
       session = await openTranscriptionStream((event) => {
@@ -184,20 +196,10 @@ export function useVoiceCapture() {
           setInterim('');
         }
       });
-      sessionRef.current = session;
-      session.finished.catch((streamError) => {
-        if (abortedRef.current) return;
-        setTranscribing(false);
-        setError(
-          streamError instanceof Error && streamError.message
-            ? streamError.message
-            : 'Transcription failed. Please try again.'
-        );
-      });
     } catch (openError) {
+      setRequesting(false);
       releaseResources();
       startingRef.current = false;
-      setRequesting(false);
       if (!abortedRef.current) {
         setError(
           openError instanceof Error && openError.message
@@ -208,11 +210,19 @@ export function useVoiceCapture() {
       return;
     }
 
-    const stream = await requestMicrophone();
     setRequesting(false);
+    sessionRef.current = session;
+    session.finished.catch((streamError) => {
+      if (abortedRef.current) return;
+      setTranscribing(false);
+      setError(
+        streamError instanceof Error && streamError.message
+          ? streamError.message
+          : 'Transcription failed. Please try again.'
+      );
+    });
 
-    if (!stream || !holdingRef.current || abortedRef.current) {
-      stream?.getTracks().forEach((track) => track.stop());
+    if (!holdingRef.current || abortedRef.current) {
       session.cancel();
       sessionRef.current = null;
       releaseResources();
@@ -220,7 +230,6 @@ export function useVoiceCapture() {
       return;
     }
 
-    streamRef.current = stream;
     activeRef.current = true;
 
     try {
@@ -249,7 +258,16 @@ export function useVoiceCapture() {
 
   const stop = useCallback(async (): Promise<string | null> => {
     holdingRef.current = false;
-    if (!activeRef.current) return null;
+    if (!activeRef.current) {
+      // Released before the mic/session finished starting — abort the pending start.
+      if (startingRef.current) {
+        abortedRef.current = true;
+        setRequesting(false);
+        startingRef.current = false;
+        releaseResources();
+      }
+      return null;
+    }
     activeRef.current = false;
     setListening(false);
     stopLevelMeter();

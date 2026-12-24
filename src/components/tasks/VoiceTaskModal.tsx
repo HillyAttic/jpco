@@ -83,7 +83,6 @@ export function VoiceTaskModal({
 
   const {
     listening,
-    requesting,
     transcribing,
     supported,
     error: voiceError,
@@ -294,9 +293,7 @@ export function VoiceTaskModal({
                 )}
               </button>
               <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                {requesting
-                  ? 'Waiting for microphone permission…'
-                  : listening
+                {listening
                   ? 'Recording… release to transcribe'
                   : transcribing
                   ? 'Transcribing…'
