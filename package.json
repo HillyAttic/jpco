@@ -58,6 +58,7 @@
     "react-toastify": "^11.0.5",
     "sharp": "^0.34.5",
     "tailwind-merge": "^2.6.0",
+    "ws": "8.19.0",
     "xlsx": "^0.18.5",
     "zod": "^4.3.5"
   },
@@ -74,6 +75,7 @@
     "@types/node": "^22",
     "@types/react": "19.0.8",
     "@types/react-dom": "19.0.3",
+    "@types/ws": "8.18.2",
     "autoprefixer": "^10.4.20",
     "critters": "0.0.23",
     "dotenv": "17.3.1",
