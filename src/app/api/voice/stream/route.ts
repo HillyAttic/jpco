@@ -4,7 +4,8 @@ import { verifyAuthToken } from '@/lib/server-auth';
 import { ErrorResponses } from '@/lib/api-error-handler';
 
 export const runtime = 'nodejs';
-export const maxDuration = 300;
+// Hobby plan allows at most 60 seconds per serverless function.
+export const maxDuration = 60;
 
 const OPENROUTER_URL =
   'wss://openrouter.ai/api/alpha/realtime?model=inworld%2Finworld-stt-1.5-realtime%3Afree';
