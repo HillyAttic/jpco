@@ -105,20 +105,21 @@ export function NrtReviewSection({ onMoved }: { onMoved?: () => void }) {
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm">
-        <div className="hidden lg:grid grid-cols-[105px_135px_minmax(0,1.15fr)_minmax(0,1fr)_115px_minmax(0,1.2fr)_250px] gap-3 bg-gray-50 dark:bg-gray-900/40 border-b border-gray-200 dark:border-gray-700 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+        <div className="hidden lg:grid grid-cols-[105px_130px_minmax(0,1fr)_minmax(0,1.15fr)_105px_minmax(0,1.1fr)_120px_250px] gap-3 bg-gray-50 dark:bg-gray-900/40 border-b border-gray-200 dark:border-gray-700 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
           <span>Date</span>
           <span>Submitted By</span>
-          <span>Nature of Work</span>
           <span>Client</span>
+          <span>Nature of Work</span>
           <span>Amount</span>
           <span>Remark</span>
+          <span>Submitted Date</span>
           <span className="text-right">Actions</span>
         </div>
 
         {invoices.map((invoice) => (
           <div
             key={invoice.id}
-            className="grid grid-cols-1 lg:grid-cols-[105px_135px_minmax(0,1.15fr)_minmax(0,1fr)_115px_minmax(0,1.2fr)_250px] gap-3 px-4 py-4 border-b border-gray-100 dark:border-gray-700 last:border-b-0 lg:items-center"
+            className="grid grid-cols-1 lg:grid-cols-[105px_130px_minmax(0,1fr)_minmax(0,1.15fr)_105px_minmax(0,1.1fr)_120px_250px] gap-3 px-4 py-4 border-b border-gray-100 dark:border-gray-700 last:border-b-0 lg:items-center"
           >
             <Cell label="Date">
               <span className="font-medium text-gray-900 dark:text-white">
@@ -130,13 +131,13 @@ export function NrtReviewSection({ onMoved }: { onMoved?: () => void }) {
                 {invoice.submittedByName || '—'}
               </span>
             </Cell>
+            <Cell label="Client">
+              <span className="text-gray-900 dark:text-white break-words">{invoice.client}</span>
+            </Cell>
             <Cell label="Nature of Work">
               <span className="text-gray-900 dark:text-white font-medium break-words">
                 {invoice.natureOfWork}
               </span>
-            </Cell>
-            <Cell label="Client">
-              <span className="text-gray-900 dark:text-white break-words">{invoice.client}</span>
             </Cell>
             <Cell label="Amount">
               <span className="font-semibold text-gray-900 dark:text-white">
@@ -146,6 +147,11 @@ export function NrtReviewSection({ onMoved }: { onMoved?: () => void }) {
             <Cell label="Remark">
               <span className="text-gray-600 dark:text-gray-300 break-words">
                 {invoice.remark || '—'}
+              </span>
+            </Cell>
+            <Cell label="Submitted Date">
+              <span className="text-gray-900 dark:text-white">
+                {formatDate(invoice.createdAt?.slice(0, 10) || invoice.date)}
               </span>
             </Cell>
 

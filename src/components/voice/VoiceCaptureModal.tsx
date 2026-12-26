@@ -41,8 +41,6 @@ export function VoiceCaptureModal({
     supported,
     error,
     levels,
-    transcript: liveTranscript,
-    interim: liveInterim,
     start,
     stop,
     cancel,
@@ -176,36 +174,6 @@ export function VoiceCaptureModal({
               </p>
             )}
           </div>
-
-          {listening && !liveTranscript && !liveInterim && (
-            <div
-              className="flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-200"
-              aria-live="polite"
-            >
-              <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-red-500" />
-              <span>Listening… your words will appear here as you speak.</span>
-            </div>
-          )}
-
-          {(liveTranscript || liveInterim) && (
-            <div
-              className="rounded-md border border-gray-300 bg-gray-50 p-3 dark:border-gray-600 dark:bg-gray-800"
-              aria-live="polite"
-            >
-              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                Live transcript
-              </p>
-              <p className="text-sm text-gray-900 dark:text-white">
-                {liveTranscript}
-                {liveInterim && (
-                  <span className="text-gray-500 dark:text-gray-400"> {liveInterim}</span>
-                )}
-                {listening && (
-                  <span className="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-gray-500 align-text-bottom dark:bg-gray-300" />
-                )}
-              </p>
-            </div>
-          )}
 
           {lastHeard && !busy && (
             <div

@@ -1,8 +1,6 @@
 'use client';
 
 const TARGET_SAMPLE_RATE = 16000;
-// 100 ms of 16 kHz mono PCM16 = 3200 bytes
-const CHUNK_BYTES = 3200;
 
 function floatToPcm16(samples: Float32Array): Uint8Array {
   const out = new Int16Array(samples.length);
@@ -39,24 +37,22 @@ function resampleTo16k(samples: Float32Array, fromRate: number): Float32Array {
 }
 
 /**
- * Streams microphone audio as base64 16 kHz mono PCM16 chunks while recording.
- * Each emitted chunk is roughly 100 ms of audio, ready for the Inworld realtime
- * STT protocol (LINEAR16, 16000 Hz, 1 channel).
+ * Captures microphone audio as 16 kHz mono PCM16 in memory. Call `stop()` to
+ * release the audio graph and return the whole recording as base64 for a
+ * single transcription upload.
  */
-export class PcmStreamRecorder {
+export class PcmCaptureRecorder {
   private context: AudioContext;
   private source: MediaStreamAudioSourceNode | null = null;
   private processor: ScriptProcessorNode | null = null;
   private sink: GainNode | null = null;
-  private onChunk: (base64Pcm16: string) => void;
-  private pending: number[] = [];
+  private chunks: Uint8Array[] = [];
   private sampleRate: number;
   private stopped = false;
 
-  constructor(context: AudioContext, onChunk: (base64Pcm16: string) => void) {
+  constructor(context: AudioContext) {
     this.context = context;
     this.sampleRate = context.sampleRate;
-    this.onChunk = onChunk;
   }
 
   start(stream: MediaStream) {
@@ -67,7 +63,9 @@ export class PcmStreamRecorder {
 
     processor.onaudioprocess = (event) => {
       if (this.stopped) return;
-      this.pushSamples(new Float32Array(event.inputBuffer.getChannelData(0)));
+      const input = new Float32Array(event.inputBuffer.getChannelData(0));
+      const resampled = resampleTo16k(input, this.sampleRate);
+      this.chunks.push(floatToPcm16(resampled));
     };
 
     source.connect(processor);
@@ -80,40 +78,33 @@ export class PcmStreamRecorder {
     this.context.resume().catch(() => {});
   }
 
-  private pushSamples(samples: Float32Array) {
-    if (this.stopped) return;
-    const resampled = resampleTo16k(samples, this.sampleRate);
-    const bytes = floatToPcm16(resampled);
-    for (let i = 0; i < bytes.length; i += 1) this.pending.push(bytes[i]);
-
-    while (this.pending.length >= CHUNK_BYTES) {
-      const chunk = Uint8Array.from(this.pending.splice(0, CHUNK_BYTES));
-      this.onChunk(toBase64(chunk));
+  /** Stops capture and returns the full recording as base64 PCM16 (16 kHz mono). */
+  stop(): string {
+    if (!this.stopped) {
+      this.stopped = true;
+      try {
+        this.processor?.disconnect();
+        this.source?.disconnect();
+        this.sink?.disconnect();
+      } catch {
+        // ignore — context may already be closed
+      }
+      if (this.processor) this.processor.onaudioprocess = null;
+      this.processor = null;
+      this.source = null;
+      this.sink = null;
     }
-  }
 
-  /** Stops capture, flushes any remaining audio as a final chunk, and releases the stream. */
-  stop(): void {
-    if (this.stopped) return;
-    this.stopped = true;
-    try {
-      this.processor?.disconnect();
-      this.source?.disconnect();
-      this.sink?.disconnect();
-    } catch {
-      // ignore — context may already be closed
+    const total = this.chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    // PCM16 is 2 bytes per sample — keep the total even.
+    const evenTotal = total + (total % 2);
+    const merged = new Uint8Array(evenTotal);
+    let offset = 0;
+    for (const chunk of this.chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.length;
     }
-    if (this.processor) this.processor.onaudioprocess = null;
-    this.processor = null;
-    this.source = null;
-    this.sink = null;
-
-    if (this.pending.length > 0) {
-      // PCM16 is 2 bytes per sample — keep the tail even, pad with zero if needed.
-      if (this.pending.length % 2 !== 0) this.pending.push(0);
-      const tail = Uint8Array.from(this.pending);
-      this.pending = [];
-      this.onChunk(toBase64(tail));
-    }
+    this.chunks = [];
+    return toBase64(merged);
   }
 }

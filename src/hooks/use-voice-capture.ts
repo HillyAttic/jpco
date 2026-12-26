@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PcmStreamRecorder } from '@/lib/voice-recorder';
-import { openTranscriptionStream, type TranscriptionSession } from '@/lib/voice-transcribe';
+import { PcmCaptureRecorder } from '@/lib/voice-recorder';
+import { transcribeRecording } from '@/lib/voice-transcribe';
 
 const LEVEL_BARS = 24;
 
@@ -41,9 +41,8 @@ function createAudioContext(): AudioContext | null {
 }
 
 /**
- * Hold-to-talk voice capture with live streaming transcription.
- * Microphone audio is streamed to the server while held; interim text updates
- * as the user speaks, and `stop()` resolves with the final transcript.
+ * Hold-to-talk voice capture. Audio is recorded locally as 16 kHz PCM16 while
+ * held, then uploaded once on release for server-side transcription.
  */
 export function useVoiceCapture() {
   const [listening, setListening] = useState(false);
@@ -52,8 +51,6 @@ export function useVoiceCapture() {
   const [supported, setSupported] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [levels, setLevels] = useState<number[]>(() => Array(LEVEL_BARS).fill(0));
-  const [transcript, setTranscript] = useState('');
-  const [interim, setInterim] = useState('');
 
   const holdingRef = useRef(false);
   const startingRef = useRef(false);
@@ -61,8 +58,7 @@ export function useVoiceCapture() {
   const abortedRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const recorderRef = useRef<PcmStreamRecorder | null>(null);
-  const sessionRef = useRef<TranscriptionSession | null>(null);
+  const recorderRef = useRef<PcmCaptureRecorder | null>(null);
   const levelRafRef = useRef<number>(0);
 
   useEffect(() => {
@@ -157,8 +153,6 @@ export function useVoiceCapture() {
     abortedRef.current = false;
     stopLevelMeter();
     setError(null);
-    setTranscript('');
-    setInterim('');
     setRequesting(true);
 
     // Create the AudioContext synchronously inside the pointer event so
@@ -184,47 +178,7 @@ export function useVoiceCapture() {
     }
     streamRef.current = stream;
 
-    // Open the event stream so the server session is ready before the
-    // first audio chunk is sent.
-    let session: TranscriptionSession;
-    try {
-      session = await openTranscriptionStream((event) => {
-        if (abortedRef.current) return;
-        if (event.type === 'interim') setInterim(event.text || '');
-        if (event.type === 'final' && event.text) {
-          setTranscript((prev) => `${prev} ${event.text}`.trim());
-          setInterim('');
-        }
-      });
-    } catch (openError) {
-      setRequesting(false);
-      releaseResources();
-      startingRef.current = false;
-      if (!abortedRef.current) {
-        setError(
-          openError instanceof Error && openError.message
-            ? openError.message
-            : 'Could not start transcription. Please try again.'
-        );
-      }
-      return;
-    }
-
-    setRequesting(false);
-    sessionRef.current = session;
-    session.finished.catch((streamError) => {
-      if (abortedRef.current) return;
-      setTranscribing(false);
-      setError(
-        streamError instanceof Error && streamError.message
-          ? streamError.message
-          : 'Transcription failed. Please try again.'
-      );
-    });
-
     if (!holdingRef.current || abortedRef.current) {
-      session.cancel();
-      sessionRef.current = null;
       releaseResources();
       startingRef.current = false;
       return;
@@ -233,10 +187,7 @@ export function useVoiceCapture() {
     activeRef.current = true;
 
     try {
-      const recorder = new PcmStreamRecorder(context, (base64) => {
-        if (abortedRef.current) return;
-        sessionRef.current?.sendAudio(base64);
-      });
+      const recorder = new PcmCaptureRecorder(context);
       recorder.start(stream);
       recorderRef.current = recorder;
       startLevelMeter(context, stream);
@@ -244,8 +195,6 @@ export function useVoiceCapture() {
       console.warn('Could not start voice recording:', startError);
       recorderRef.current = null;
       activeRef.current = false;
-      session.cancel();
-      sessionRef.current = null;
       releaseResources();
       startingRef.current = false;
       setError('Could not start voice recording. Try again.');
@@ -253,13 +202,14 @@ export function useVoiceCapture() {
     }
 
     startingRef.current = false;
+    setRequesting(false);
     setListening(true);
   }, [releaseResources, stopLevelMeter]);
 
   const stop = useCallback(async (): Promise<string | null> => {
     holdingRef.current = false;
     if (!activeRef.current) {
-      // Released before the mic/session finished starting — abort the pending start.
+      // Released before the mic finished starting — abort the pending start.
       if (startingRef.current) {
         abortedRef.current = true;
         setRequesting(false);
@@ -274,21 +224,19 @@ export function useVoiceCapture() {
 
     const recorder = recorderRef.current;
     recorderRef.current = null;
+    let audio = '';
     try {
-      recorder?.stop();
+      audio = recorder ? recorder.stop() : '';
     } catch (stopError) {
       console.warn('Could not finish recording:', stopError);
     }
     releaseResources();
 
-    const session = sessionRef.current;
-    sessionRef.current = null;
-    if (abortedRef.current || !session) return null;
+    if (abortedRef.current || !audio) return null;
 
     setTranscribing(true);
     try {
-      await session.end();
-      const text = await session.finished;
+      const text = await transcribeRecording(audio);
       if (abortedRef.current) return null;
       return text;
     } catch (transcribeError) {
@@ -317,15 +265,10 @@ export function useVoiceCapture() {
     } catch {
       // ignore
     }
-    const session = sessionRef.current;
-    sessionRef.current = null;
-    session?.cancel();
     releaseResources();
     setListening(false);
     setRequesting(false);
     setTranscribing(false);
-    setTranscript('');
-    setInterim('');
   }, [releaseResources]);
 
   useEffect(() => cancel, [cancel]);
@@ -339,8 +282,6 @@ export function useVoiceCapture() {
     supported,
     error,
     levels,
-    transcript,
-    interim,
     start,
     stop,
     cancel,
